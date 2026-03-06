@@ -524,10 +524,10 @@
 
     <!-- Host: scenario select + settings -->
     <div id="scenario-select" style="display:none">
-      <div style="text-align:center;margin-bottom:16px">
+      <div class="input-group">
         <label>Choose a Scenario</label>
+        <select id="scenario-select-dropdown" class="text-input" style="cursor:pointer"></select>
       </div>
-      <div class="scenario-cards" id="scenario-cards"></div>
 
       <!-- Game Settings (host) -->
       <div id="host-settings">
@@ -698,18 +698,19 @@ let selectedScenario = '';
 let selectedBg = '', selectedVirtue = '', selectedVice = '';
 
 // === Candle Ring Positions ===
-// 5 candles on each side, vertically spaced, flanking the content
+// 5 candles on each side in a gentle inward curve, close to content
 function calcCandlePositions() {
   const positions = [];
-  const leftX = 4;   // % from left edge
-  const rightX = 96;  // % from right edge
-  const topPad = 12;  // % from top
-  const spacing = 19; // % vertical spacing between candles
+  const topPad = 10;
+  const spacing = 19;
   for (let i = 0; i < 5; i++) {
-    positions.push({ left: leftX + '%', top: (topPad + i * spacing) + '%' });
-  }
-  for (let i = 0; i < 5; i++) {
-    positions.push({ left: rightX + '%', top: (topPad + i * spacing) + '%' });
+    // Parabolic curve: middle candles closest to center
+    const t = (i - 2) / 2; // -1, -0.5, 0, 0.5, 1
+    const curve = t * t * 6; // 0–6% outward at top/bottom
+    const leftX = 12 + curve;
+    const rightX = 88 - curve;
+    positions.push({ left: leftX.toFixed(1) + '%', top: (topPad + i * spacing) + '%' });
+    positions.push({ left: rightX.toFixed(1) + '%', top: (topPad + i * spacing) + '%' });
   }
   return positions;
 }
@@ -920,21 +921,20 @@ function renderLobby(data) {
 }
 
 function renderScenarioCards() {
-  const container = document.getElementById('scenario-cards');
-  if (container.children.length > 0) return; // already rendered
+  const dropdown = document.getElementById('scenario-select-dropdown');
+  if (dropdown.options.length > 1) return; // already rendered
+  dropdown.innerHTML = '<option value="" disabled selected>Select a scenario...</option>';
   for (const [key, s] of Object.entries(SCENARIOS)) {
-    const card = document.createElement('div');
-    card.className = `scenario-card ${selectedScenario === key ? 'selected' : ''}`;
-    card.innerHTML = `<h3>${s.name}</h3><p>${s.desc}</p>`;
-    card.onclick = () => {
-      selectedScenario = key;
-      container.querySelectorAll('.scenario-card').forEach(c => c.classList.remove('selected'));
-      card.classList.add('selected');
-      socket.emit('select_scenario', { scenarioKey: key });
-      document.getElementById('start-btn').disabled = false;
-    };
-    container.appendChild(card);
+    const opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = `${s.name} — ${s.desc}`;
+    dropdown.appendChild(opt);
   }
+  dropdown.onchange = () => {
+    selectedScenario = dropdown.value;
+    socket.emit('select_scenario', { scenarioKey: dropdown.value });
+    document.getElementById('start-btn').disabled = false;
+  };
 }
 
 function startGame() {

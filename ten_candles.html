@@ -1236,21 +1236,25 @@ let state = {
 
 // ===== CANDLE RING SYSTEM =====
 // Elliptical ring: candles evenly spaced in a tight circle
-// 5 candles on each side, vertically spaced, flanking the content
+// Candles on each side in a gentle inward curve, close to content
 function calcCandlePositions(n) {
   const positions = [];
-  const leftX = 4;
-  const rightX = 96;
-  const topPad = 12;
+  const topPad = 10;
   const leftCount = Math.ceil(n / 2);
   const rightCount = n - leftCount;
   const spacing = leftCount > 1 ? 76 / (leftCount - 1) : 0;
+  const mid = (leftCount - 1) / 2;
   for (let i = 0; i < leftCount; i++) {
-    positions.push({ left: leftX + '%', top: (topPad + i * spacing) + '%' });
+    const t = (i - mid) / (mid || 1);
+    const curve = t * t * 6;
+    positions.push({ left: (12 + curve).toFixed(1) + '%', top: (topPad + i * spacing) + '%' });
   }
+  const rMid = (rightCount - 1) / 2;
   const rSpacing = rightCount > 1 ? 76 / (rightCount - 1) : 0;
   for (let i = 0; i < rightCount; i++) {
-    positions.push({ left: rightX + '%', top: (topPad + i * rSpacing) + '%' });
+    const t = (i - rMid) / (rMid || 1);
+    const curve = t * t * 6;
+    positions.push({ left: (88 - curve).toFixed(1) + '%', top: (topPad + i * rSpacing) + '%' });
   }
   return positions;
 }
@@ -1685,20 +1689,40 @@ function startGame() {
       setTimeout(() => {
         addNarration("But maybe, in the end, your light meant something.");
         addDivider();
-        const scenarioKeys = ["the_hospital", "the_woods", "the_bunker", "the_ship", "the_school", "the_subway", "the_church", "the_lighthouse", "random"];
-        const scenarioLabels = [
-          "The Last Ward \u2014 A hospital overrun. Twelve blocks to the harbor.",
-          "The Ranger Station \u2014 Deep woods. Three miles to the highway.",
-          "The Underground \u2014 A bunker. Three levels to the surface.",
-          "The Iron Casket \u2014 A cargo ship adrift in a black ocean.",
-          "The Last Bell \u2014 A school with doors that locked behind you.",
-          "The Last Stop \u2014 A stopped train. Something moves car by car toward you.",
-          "The Congregation \u2014 A cathedral. The stained glass held Them back. It\u2019s cracking.",
-          "The Beacon \u2014 The last working lighthouse. The fuel is almost gone.",
-          "Unknown Darkness \u2014 A randomly generated nightmare. Every game is different."
+        const scenarioData = [
+          ["the_hospital", "The Last Ward", "A hospital overrun. Twelve blocks to the harbor."],
+          ["the_woods", "The Ranger Station", "Deep woods. Three miles to the highway."],
+          ["the_bunker", "The Underground", "A bunker. Three levels to the surface."],
+          ["the_ship", "The Iron Casket", "A cargo ship adrift in a black ocean."],
+          ["the_school", "The Last Bell", "A school with doors that locked behind you."],
+          ["the_subway", "The Last Stop", "A stopped train. Something moves car by car toward you."],
+          ["the_church", "The Congregation", "A cathedral. The stained glass held Them back. It\u2019s cracking."],
+          ["the_lighthouse", "The Beacon", "The last working lighthouse. The fuel is almost gone."],
+          ["random", "Unknown Darkness", "A randomly generated nightmare. Every game is different."]
         ];
-        showChoices(scenarioLabels, (c) => {
-          const key = scenarioKeys[c];
+        const np = narrativePanel();
+        const group = document.createElement('div');
+        group.className = 'input-group';
+        group.innerHTML = '<label>Choose a Scenario</label>';
+        const sel = document.createElement('select');
+        sel.className = 'text-input';
+        sel.style.cursor = 'pointer';
+        sel.innerHTML = '<option value="" disabled selected>Select a scenario...</option>';
+        scenarioData.forEach(([key, name, desc]) => {
+          const opt = document.createElement('option');
+          opt.value = key;
+          opt.textContent = `${name} \u2014 ${desc}`;
+          sel.appendChild(opt);
+        });
+        const btn = document.createElement('button');
+        btn.className = 'action-btn';
+        btn.textContent = 'CONTINUE';
+        btn.disabled = true;
+        btn.style.marginTop = '16px';
+        sel.onchange = () => { btn.disabled = false; };
+        btn.onclick = () => {
+          const key = sel.value;
+          if (!key) return;
           if (key === "random") {
             state.scenarioKey = "random";
             state.scenario = generateRandomScenario();
@@ -1707,17 +1731,15 @@ function startGame() {
             state.scenario = SCENARIOS[key];
           }
           state.npcs = state.scenario.npcs.map(n => ({ ...n, alive: true, trust: 1 }));
-
-          // Apply child_harm trigger to Jenny's description
           if (hasTrigger("child_harm") && state.scenarioKey === "the_hospital") {
             const jenny = state.npcs.find(n => n.name === "Jenny");
-            if (jenny) {
-              jenny.desc = "a young woman who hasn\u2019t spoken since the lights went out";
-            }
+            if (jenny) jenny.desc = "a young woman who hasn\u2019t spoken since the lights went out";
           }
-
           showSettingsScreen();
-        });
+        };
+        group.appendChild(sel);
+        group.appendChild(btn);
+        np.appendChild(group);
       }, 3200);
     }, 1000);
   });

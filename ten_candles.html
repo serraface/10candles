@@ -158,42 +158,42 @@
     100% { transform: translateX(-50%) scaleX(0.92) scaleY(1.06); }
   }
 
-  /* Candle body — thick, cylindrical, white/cream with wax drips */
+  /* Candle body — fat black pillar candle */
   .ring-candle-body {
-    width: 24px; height: 80px;
-    background: linear-gradient(to right, #d8d0c4 0%, #f0ece4 20%, #faf8f4 45%, #f0ece4 70%, #d8d0c4 100%);
-    border-radius: 3px 3px 4px 4px;
+    width: 36px; height: 100px;
+    background: linear-gradient(to right, #0a0a0a 0%, #1a1a1a 20%, #222 45%, #1a1a1a 70%, #0a0a0a 100%);
+    border-radius: 4px 4px 5px 5px;
     position: relative;
-    box-shadow: inset -2px 0 5px rgba(0,0,0,0.12), inset 2px 0 5px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.3);
+    box-shadow: inset -3px 0 6px rgba(0,0,0,0.4), inset 3px 0 6px rgba(0,0,0,0.3), 0 3px 10px rgba(0,0,0,0.5);
     transition: all 0.8s;
   }
   .ring-candle-body.out {
-    background: linear-gradient(to right, #444 0%, #555 45%, #444 100%);
-    height: 45px;
+    background: linear-gradient(to right, #080808 0%, #111 45%, #080808 100%);
+    height: 60px;
   }
   /* Melted wax pool at top */
   .ring-candle-body::before {
     content: '';
-    position: absolute; top: -3px; left: -2px; right: -2px; height: 8px;
-    background: radial-gradient(ellipse at 50% 50%, #f5f0e6, #e8e0d0);
+    position: absolute; top: -4px; left: -3px; right: -3px; height: 10px;
+    background: radial-gradient(ellipse at 50% 50%, #2a2a2a, #151515);
     border-radius: 50%;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
   }
-  .ring-candle-body.out::before { background: radial-gradient(ellipse, #555, #444); }
+  .ring-candle-body.out::before { background: radial-gradient(ellipse, #1a1a1a, #0a0a0a); }
   /* Wax drip on left side */
   .ring-candle-body::after {
     content: '';
-    position: absolute; top: 2px; left: -3px;
-    width: 6px; height: 18px;
-    background: linear-gradient(to bottom, #f0ece4, #e8e0d4);
+    position: absolute; top: 2px; left: -4px;
+    width: 8px; height: 22px;
+    background: linear-gradient(to bottom, #1a1a1a, #111);
     border-radius: 0 0 50% 50%;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.2);
   }
-  .ring-candle-body.out::after { background: #4a4a4a; }
+  .ring-candle-body.out::after { background: #111; }
   /* Second drip via JS */
   .ring-candle .wax-drip {
-    position: absolute; width: 5px;
-    background: linear-gradient(to bottom, #ede8dc, #e0d8cc);
+    position: absolute; width: 7px;
+    background: linear-gradient(to bottom, #1a1a1a, #111);
     border-radius: 0 0 50% 50%;
   }
 
@@ -882,10 +882,10 @@
     .ring-flame::after { width: 7px; height: 17px; }
     .ring-flame-core { width: 3px; height: 9px; }
     .ring-candle-glow { width: 30px; height: 12px; }
-    .ring-candle-body { width: 16px; height: 50px; }
-    .ring-candle-body.out { height: 28px; }
-    .ring-candle-body::before { left: -1px; right: -1px; height: 6px; }
-    .ring-candle-body::after { height: 12px; width: 4px; }
+    .ring-candle-body { width: 24px; height: 65px; }
+    .ring-candle-body.out { height: 40px; }
+    .ring-candle-body::before { left: -2px; right: -2px; height: 7px; }
+    .ring-candle-body::after { height: 14px; width: 5px; }
     .ring-wick { height: 5px; }
   }
 
@@ -1236,16 +1236,21 @@ let state = {
 
 // ===== CANDLE RING SYSTEM =====
 // Elliptical ring: candles evenly spaced in a tight circle
+// 5 candles on each side, vertically spaced, flanking the content
 function calcCandlePositions(n) {
   const positions = [];
-  const cx = 50, cy = 50; // center in %
-  const rx = 40, ry = 44; // ellipse radii in %
-  for (let i = 0; i < n; i++) {
-    const angle = (i / n) * Math.PI * 2 - Math.PI / 2; // start from top
-    positions.push({
-      left: (cx + rx * Math.cos(angle)).toFixed(1) + '%',
-      top: (cy + ry * Math.sin(angle)).toFixed(1) + '%'
-    });
+  const leftX = 4;
+  const rightX = 96;
+  const topPad = 12;
+  const leftCount = Math.ceil(n / 2);
+  const rightCount = n - leftCount;
+  const spacing = leftCount > 1 ? 76 / (leftCount - 1) : 0;
+  for (let i = 0; i < leftCount; i++) {
+    positions.push({ left: leftX + '%', top: (topPad + i * spacing) + '%' });
+  }
+  const rSpacing = rightCount > 1 ? 76 / (rightCount - 1) : 0;
+  for (let i = 0; i < rightCount; i++) {
+    positions.push({ left: rightX + '%', top: (topPad + i * rSpacing) + '%' });
   }
   return positions;
 }

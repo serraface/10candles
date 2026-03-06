@@ -2,9 +2,12 @@
   "name": "games",
   "version": "1.0.0",
   "description": "A browser-based interactive horror storytelling game inspired by the tragic horror RPG *Ten Candles* by Stephen Dewey.",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "keywords": [],
   "author": "",

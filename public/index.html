@@ -746,11 +746,11 @@ buildCandleRing();
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
   document.getElementById(`screen-${id}`).style.display = 'block';
-  // Show candle ring only during gameplay
-  if (id === 'game') {
-    document.getElementById('candle-ring').style.display = 'block';
-  }
 }
+
+// Show candle ring and play opening sequence on page load
+document.getElementById('candle-ring').style.display = 'block';
+playLightingSequence();
 
 // --- Menu ---
 function showJoin() {
@@ -1264,7 +1264,6 @@ function esc(s) {
 }
 
 // Track whether we've played the opening lighting sequence
-let lightingSequencePlayed = false;
 
 // --- Socket Events ---
 socket.on('connect', () => { myId = socket.id; });
@@ -1331,12 +1330,6 @@ socket.on('phase_change', ({ phase }) => {
     setupCharacterScreen();
   } else if (phase === 'playing') {
     showScreen('game');
-    if (!lightingSequencePlayed) {
-      lightingSequencePlayed = true;
-      playLightingSequence();
-    } else {
-      document.getElementById('candle-ring').style.display = 'block';
-    }
   }
 });
 

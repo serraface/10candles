@@ -1665,30 +1665,37 @@ function livingNpcs() { return state.npcs.filter(n => n.alive); }
 // ===== GAME FLOW =====
 
 function startGame() {
-  // Create the candle ring with 10 candles (all unlit initially)
   const totalCandles = getInitialCandles();
   createCandleRing(totalCandles);
 
+  // Start with candles already lit
+  ringCandleElements.forEach(c => {
+    c.flame.classList.remove('unlit', 'out');
+    c.lit = true;
+  });
+  // Remove darkness overlay immediately
+  const overlay = document.getElementById('darkness-overlay');
+  if (overlay) { overlay.style.opacity = '0'; overlay.classList.add('lifting'); }
+  document.body.style.setProperty('--flame-glow', '#ff6a0055');
+
   clearPanels();
 
-  // Light candles one by one, then show title
-  lightCandleSequence(totalCandles, () => {
-    const np = narrativePanel();
-    np.innerHTML = `
-      <div id="title-screen">
-        <h1>TEN CANDLES</h1>
-        <div class="subtitle">A Tragic Horror Experience</div>
-      </div>
-    `;
+  const np = narrativePanel();
+  np.innerHTML = `
+    <div id="title-screen">
+      <h1>TEN CANDLES</h1>
+      <div class="subtitle">A Tragic Horror Experience</div>
+    </div>
+  `;
 
+  setTimeout(() => {
+    addNarration("The world has been dark for ten days.");
+    setTimeout(() => addNarration("They came with the darkness."), 800);
+    setTimeout(() => addNarration("You have ten candles."), 1600);
+    setTimeout(() => addNarration("You will not survive."), 2400);
     setTimeout(() => {
-      addNarration("The world has been dark for ten days.");
-      setTimeout(() => addNarration("They came with the darkness."), 800);
-      setTimeout(() => addNarration("You have ten candles."), 1600);
-      setTimeout(() => addNarration("You will not survive."), 2400);
-      setTimeout(() => {
-        addNarration("But maybe, in the end, your light meant something.");
-        addDivider();
+      addNarration("But maybe, in the end, your light meant something.");
+      addDivider();
         const scenarioData = [
           ["the_hospital", "The Last Ward", "A hospital overrun. Twelve blocks to the harbor."],
           ["the_woods", "The Ranger Station", "Deep woods. Three miles to the highway."],
@@ -1742,7 +1749,6 @@ function startGame() {
         np.appendChild(group);
       }, 3200);
     }, 1000);
-  });
 }
 
 // ===== SETTINGS SCREEN =====

@@ -27,8 +27,6 @@ const TRIGGER_LIST = [
   { id: 'mind_control', label: 'Mind control / loss of autonomy' },
 ];
 
-module.exports = { TRIGGER_LIST };
-
 // ===== ROOM STATE =====
 const rooms = new Map();
 
@@ -157,8 +155,184 @@ const SCENARIOS = {
       { name: "Lin", desc: "an engineer who knows every inch of this bunker", alive: true, trust: 1 },
       { name: "Petra", desc: "a civilian who keeps reciting poetry under her breath", alive: true, trust: 1 }
     ]
+  },
+  the_ship: {
+    name: "The Iron Casket",
+    intro: [
+      "A cargo ship adrift in a black ocean. The engines died three days ago.",
+      "Something is in the water — and something else is in the hold.",
+      "The emergency raft fits four. There are seven of you.",
+      "The waves sound wrong. Like breathing."
+    ],
+    npcs: [
+      { name: "First Mate Okoro", desc: "steady but hiding something", alive: true, trust: 1 },
+      { name: "Cook Yeva", desc: "pragmatic, keeps a cleaver close", alive: true, trust: 1 },
+      { name: "Deckhand Tomás", desc: "young, seasick, terrified", alive: true, trust: 1 }
+    ]
+  },
+  the_school: {
+    name: "The Last Bell",
+    intro: [
+      "An elementary school. You came for the supplies — canned food in the cafeteria, first aid in the nurse\u2019s office.",
+      "But the doors locked behind you and the PA system keeps crackling with a voice that isn\u2019t human.",
+      "The windows are painted black from the outside.",
+      "Something is here with you. Between the classrooms. In the halls."
+    ],
+    npcs: [
+      { name: "Officer Tate", desc: "off-duty cop, out of ammo", alive: true, trust: 1 },
+      { name: "Miriam", desc: "librarian who refuses to leave the books", alive: true, trust: 1 },
+      { name: "Sam", desc: "a custodian who knows every passage in the building", alive: true, trust: 1 }
+    ]
+  },
+  the_subway: {
+    name: "The Last Stop",
+    intro: [
+      "Line 6, somewhere between stations. The train stopped twenty minutes ago.",
+      "The lights in the next car went out, then the one after that. Something is moving car by car toward you.",
+      "The emergency exit leads to the tunnels. The tunnels lead to the dark.",
+      "You can hear Them in the walls of the tunnel, tapping."
+    ],
+    npcs: [
+      { name: "Driver Alexei", desc: "locked in the cab, talking through the intercom", alive: true, trust: 1 },
+      { name: "Nurse Priya", desc: "commuter with a medical bag", alive: true, trust: 1 },
+      { name: "Old Man Harlan", desc: "blind, but he can hear Them", alive: true, trust: 1 }
+    ]
+  },
+  the_church: {
+    name: "The Congregation",
+    intro: [
+      "St. Michael\u2019s Cathedral. The stained glass held Them back for three days — something about the colored light.",
+      "But the glass is cracking. When the last window breaks, the dark comes in.",
+      "The catacombs beneath might lead out — or deeper in.",
+      "Father Brennan says the glass was blessed. Sister Ana says it doesn\u2019t matter why it works, only that it\u2019s failing."
+    ],
+    npcs: [
+      { name: "Father Brennan", desc: "faith shaken but unbroken", alive: true, trust: 1 },
+      { name: "Sister Ana", desc: "quiet, knows the catacombs", alive: true, trust: 1 },
+      { name: "Deacon Wells", desc: "built barricades, muscles and panic", alive: true, trust: 1 }
+    ]
+  },
+  the_lighthouse: {
+    name: "The Beacon",
+    intro: [
+      "The lighthouse still works. One generator, one bulb, one beam cutting the dark.",
+      "Survivors have been following the light here for days. But the fuel is almost gone.",
+      "They gather thicker at the edges of the beam each night.",
+      "When the light dies, so does hope."
+    ],
+    npcs: [
+      { name: "Keeper Maren", desc: "elderly, knows the light is failing", alive: true, trust: 1 },
+      { name: "Zara", desc: "arrived yesterday, won\u2019t say what she saw", alive: true, trust: 1 },
+      { name: "Corporal Jin", desc: "military, injured leg, has a radio that might still work", alive: true, trust: 1 }
+    ]
   }
 };
+
+// ===== RANDOM SCENARIO GENERATOR =====
+function generateRandomScenario(triggers) {
+  triggers = triggers || [];
+  const hasChildHarm = triggers.includes('child_harm');
+  const hasReligiousTrauma = triggers.includes('religious_trauma');
+
+  const LOCATIONS = [
+    { place: "an abandoned mall with flickering skylights", shortName: "The Dead Mall" },
+    { place: "a highway rest stop surrounded by empty cars", shortName: "The Rest Stop" },
+    { place: hasChildHarm
+        ? "a medical research facility, sterile halls and locked wards"
+        : "a children\u2019s hospital, small beds and painted walls",
+      shortName: hasChildHarm ? "The Research Facility" : "The Children\u2019s Ward" },
+    { place: "a radio station on the 40th floor of a skyscraper", shortName: "The Last Broadcast" },
+    { place: "a farmhouse at the end of a dirt road, miles from anything", shortName: "The Farmhouse" },
+    { place: "a museum of natural history, bones and glass everywhere", shortName: "The Museum of Bones" },
+    { place: "a prison with the cells standing open", shortName: "The Open Prison" },
+    { place: "a ferry terminal, boats visible but unreachable in the dark", shortName: "The Terminal" },
+    { place: "a mountain ski lodge, snowbound and silent", shortName: "The Lodge" },
+    { place: "a power plant, the last one still humming", shortName: "The Last Grid" },
+  ];
+
+  const THREATS = [
+    "They move like shadows \u2014 you only see Them when the light catches Their edges.",
+    "They make no sound, but you can feel Them watching, a pressure behind your eyes.",
+    "They sing. A low, beautiful hum that makes you want to walk into the dark.",
+    "They wear the faces of people you knew. But the eyes are wrong.",
+    "They are cold. Where They pass, frost crawls across surfaces.",
+    "They don\u2019t come for you directly \u2014 They take the light first, then the warmth, then the sound.",
+  ];
+
+  const GOALS = [
+    "Reach the evacuation point somewhere to the north.",
+    "Get the generator running before the last light dies.",
+    "Find the radio and call for help \u2014 if anyone is still listening.",
+    "Reach the vehicle and drive until you find daylight \u2014 if it still exists.",
+    "Seal the breach before more of Them get in.",
+  ];
+
+  const NPC_NAMES = [
+    "Rivera", "Chen", "Okafor", "Petrov", "Nakamura",
+    "Santos", "Berg", "Afolabi", "Kim", "Torres",
+    "Dubois", "Osei", "Walsh", "Phan", "Kovacs"
+  ];
+
+  const NPC_DESCS = [
+    "a paramedic running on fumes and caffeine",
+    "a retired soldier who hasn\u2019t held a weapon in years",
+    "a college student clutching a dead phone",
+    "a mechanic with grease-stained hands and steady nerves",
+    hasReligiousTrauma
+      ? "a philosopher who stopped believing three days ago"
+      : "a priest who stopped praying three days ago",
+    "a teacher who keeps counting heads",
+    "a firefighter with a broken arm",
+    "a nurse who hasn\u2019t slept in days",
+    "a stranger who appeared from the dark and won\u2019t explain how",
+    "an elderly person with a cane and an unsettling calm",
+  ];
+
+  function pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function pickUnique(arr, count) {
+    const shuffled = arr.slice().sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, count);
+  }
+
+  const location = pick(LOCATIONS);
+  const threat = pick(THREATS);
+  const goal = pick(GOALS);
+
+  const npcNames = pickUnique(NPC_NAMES, 3);
+  const npcDescs = pickUnique(NPC_DESCS, 3);
+  const npcs = npcNames.map((name, i) => ({
+    name, desc: npcDescs[i], alive: true, trust: 1
+  }));
+
+  const intro = [
+    `You are in ${location.place}.`,
+    threat,
+    goal,
+    `Three survivors are with you: ${npcs.map(n => `${n.name}, ${n.desc}`).join('; ')}.`,
+  ];
+
+  return {
+    name: location.shortName,
+    intro,
+    npcs,
+    isRandom: true,
+  };
+}
+
+// Add "random" as a selectable scenario key
+SCENARIOS['random'] = { name: "Unknown Darkness", intro: [], npcs: [], isRandom: true };
+
+// Export the full scenario list (keys + names) for client display
+function getScenarioList() {
+  return Object.entries(SCENARIOS).map(([key, s]) => ({
+    key,
+    name: s.name,
+    isRandom: !!s.isRandom,
+  }));
+}
 
 // ===== DICE =====
 function rollDice(pool) {
@@ -445,7 +619,13 @@ function beginStory(room) {
   room.state.candles = getInitialCandles(room);
   room.state.scene = 0;
   room.turnIndex = 0;
-  const scenario = SCENARIOS[room.state.scenarioKey];
+  let scenario;
+  if (room.state.scenarioKey === 'random') {
+    scenario = generateRandomScenario(room.settings.triggers);
+    room.state.scenario = scenario;
+  } else {
+    scenario = SCENARIOS[room.state.scenarioKey];
+  }
   room.state.npcs = scenario.npcs.map(n => ({ ...n }));
 
   // Apply child_harm trigger filter to Jenny's description
@@ -454,6 +634,39 @@ function beginStory(room) {
     if (jenny && room.settings.triggers.includes('child_harm')) {
       jenny.desc = "a young woman who hasn\u2019t spoken since the lights went out";
     }
+  }
+
+  // Apply child_harm trigger filter to the_school scenario
+  if (room.state.scenarioKey === 'the_school' && room.settings.triggers.includes('child_harm')) {
+    scenario = {
+      ...scenario,
+      intro: [
+        "A community college. You came for the supplies \u2014 canned food in the cafeteria, first aid in the nurse\u2019s office.",
+        "But the doors locked behind you and the PA system keeps crackling with a voice that isn\u2019t human.",
+        "The windows are painted black from the outside.",
+        "Something is here with you. Between the classrooms. In the halls."
+      ]
+    };
+  }
+
+  // Apply religious_trauma trigger filter to the_church scenario
+  if (room.state.scenarioKey === 'the_church' && room.settings.triggers.includes('religious_trauma')) {
+    scenario = {
+      ...scenario,
+      name: "The Gallery",
+      intro: [
+        "The Whitfield Art Museum. The paintings held Them back for three days \u2014 something about the colors, the light captured in oil and canvas.",
+        "But the frames are cracking. When the last painting falls, the dark comes in.",
+        "The storage tunnels beneath might lead out \u2014 or deeper in.",
+        "The curator says the paintings are special. The docent says it doesn\u2019t matter why they work, only that they\u2019re failing."
+      ]
+    };
+    // Replace NPCs for the gallery version
+    room.state.npcs = [
+      { name: "Curator Ellis", desc: "obsessive, believes the art is alive", alive: true, trust: 1 },
+      { name: "Guard Tanaka", desc: "quiet, knows the storage tunnels", alive: true, trust: 1 },
+      { name: "Docent Marsh", desc: "built barricades from display cases, muscles and panic", alive: true, trust: 1 }
+    ];
   }
 
   addNarration(room, scenario.name.toUpperCase(), 'scene-title');
@@ -514,7 +727,7 @@ function scene1(room) {
       'Circle around the back to approach from a different angle.',
       'Wait and watch. Study Their pattern before moving.'
     ], c => resolveScene1(room, c));
-  } else {
+  } else if (k === 'the_bunker') {
     addNarration(room, 'The corridor to Level 2 stretches ahead, emergency lights dead. Your lantern cuts a small circle of gold in the black.');
 
     // Apply suffocation filter to Lin's dialogue
@@ -535,6 +748,69 @@ function scene1(room) {
       option2,
       'Split up\u2014half through each route.',
       'Send Lin ahead to scout. She knows the layout.'
+    ], c => resolveScene1(room, c));
+  } else if (k === 'the_ship') {
+    addNarration(room, 'The deck is slick with salt and something darker. Below, the hold groans like a living thing.');
+    addNarration(room, 'First Mate Okoro stands at the hatch, hand on the wheel. \u201CWe go down, or we go over the side.\u201D');
+    startVote(room, 'What does the group do?', [
+      'Descend into the hold. Face what\u2019s down there.',
+      'Launch the emergency raft. Not everyone fits.',
+      'Search the upper decks for another way off.',
+      'Wait until dawn. If dawn still comes.'
+    ], c => resolveScene1(room, c));
+  } else if (k === 'the_school') {
+    addNarration(room, 'The hallway stretches in both directions. Lockers hang open like mouths. The PA crackles again.');
+    addNarration(room, 'Sam points to a maintenance door. \u201CThere\u2019s a way through the basement. If it\u2019s still clear.\u201D');
+    startVote(room, 'What does the group do?', [
+      'Take the main hallway toward the cafeteria. Supplies first.',
+      'Follow Sam through the basement passages.',
+      'Head for the gym \u2014 the emergency exits might still work.',
+      'Barricade in the library and plan your next move.'
+    ], c => resolveScene1(room, c));
+  } else if (k === 'the_subway') {
+    addNarration(room, 'Another car goes dark. The sound of something dragging itself along the ceiling, car by car.');
+    addNarration(room, 'Driver Alexei\u2019s voice crackles from the intercom: \u201CEmergency hatch is under your feet. Tunnels go both ways.\u201D');
+    startVote(room, 'What does the group do?', [
+      'Drop into the tunnels and head toward the next station.',
+      'Move to the front car and try to restart the train.',
+      'Barricade between cars and wait for rescue.',
+      'Head backward, away from whatever is coming.'
+    ], c => resolveScene1(room, c));
+  } else if (k === 'the_church') {
+    const isGallery = room.settings.triggers.includes('religious_trauma');
+    if (isGallery) {
+      addNarration(room, 'A crack splits across the largest painting \u2014 a landscape of golden fields. The light in the canvas flickers.');
+      addNarration(room, 'Curator Ellis traces the crack with a trembling finger. \u201CWhen this one goes, we lose the east wing.\u201D');
+    } else {
+      addNarration(room, 'A crack splits the great rose window. Colored light scatters across the nave like dying stars.');
+      addNarration(room, 'Father Brennan kneels. \u201CThe glass held. The glass always held. Until now.\u201D');
+    }
+    startVote(room, 'What does the group do?', [
+      'Reinforce what\u2019s left. Buy time.',
+      'Head into the catacombs now, before the light fails.',
+      'Search for materials to create portable light sources.',
+      'Try to board up from the outside \u2014 someone has to go out there.'
+    ], c => resolveScene1(room, c));
+  } else if (k === 'the_lighthouse') {
+    addNarration(room, 'The generator coughs. The beam flickers. Outside, a collective inhale from the darkness \u2014 anticipation.');
+    addNarration(room, 'Keeper Maren checks the fuel gauge and says nothing. Her silence is louder than any words.');
+    startVote(room, 'What does the group do?', [
+      'Search the outbuildings for fuel. Risk the dark.',
+      'Ration the generator. Dim the beam to buy hours.',
+      'Try Corporal Jin\u2019s radio. Call for extraction.',
+      'Prepare to leave the lighthouse. Find another refuge.'
+    ], c => resolveScene1(room, c));
+  } else {
+    // Generic fallback for random/unknown scenarios
+    const npcs = livingNpcs(room);
+    const npcName = npcs.length > 0 ? npcs[0].name : 'Someone';
+    addNarration(room, 'The way forward narrows. Your lantern cuts a circle of gold in the black, and the black pushes back.');
+    addNarration(room, `${npcName} gestures ahead. \u201CWe can\u2019t stay here. Whatever\u2019s behind us is getting closer.\u201D`);
+    startVote(room, 'What does the group do?', [
+      'Push forward quickly \u2014 speed is survival.',
+      'Move carefully. Check every corner.',
+      'Find an alternate route. There\u2019s always another way.',
+      'Hold position. Study the threat before moving.'
     ], c => resolveScene1(room, c));
   }
 }
@@ -619,8 +895,24 @@ function scene2(room) {
       confession = `\u201CI sealed the ICU when it started. The patients were still alive.\u201D`;
     } else if (room.state.scenarioKey === 'the_woods') {
       confession = `\u201CI saw a car on the fire road. Doors open, engine running. The people inside were sitting perfectly still. Smiling.\u201D`;
-    } else {
+    } else if (room.state.scenarioKey === 'the_bunker') {
       confession = `\u201CThere\u2019s a second exit. From the original blueprints. But it goes deeper first. Much deeper.\u201D`;
+    } else if (room.state.scenarioKey === 'the_ship') {
+      confession = `\u201CThe cargo manifest is wrong. What\u2019s in the hold isn\u2019t what we were told we were carrying.\u201D`;
+    } else if (room.state.scenarioKey === 'the_school') {
+      confession = `\u201CI locked the east wing doors myself. There were people on the other side. I could hear them.\u201D`;
+    } else if (room.state.scenarioKey === 'the_subway') {
+      confession = `\u201CThis isn\u2019t the first time the train has stopped here. I\u2019ve been on this line before. It always stops here.\u201D`;
+    } else if (room.state.scenarioKey === 'the_church') {
+      if (room.settings.triggers.includes('religious_trauma')) {
+        confession = `\u201CThe oldest painting in the basement \u2014 I\u2019ve seen what\u2019s behind it. There\u2019s a door.\u201D`;
+      } else {
+        confession = `\u201CThe catacombs don\u2019t end. I went down once. The stairs just keep going.\u201D`;
+      }
+    } else if (room.state.scenarioKey === 'the_lighthouse') {
+      confession = `\u201CThe last keeper didn\u2019t die. I found the logbook. The last entry says: \u2018I turned the light off on purpose.\u2019\u201D`;
+    } else {
+      confession = `\u201CI\u2019ve seen this before. Not here, but \u2026 somewhere. And I know how it ends.\u201D`;
     }
     addNarration(room, `${npc.name}: ${confession}`, 'dialogue');
 
@@ -639,7 +931,7 @@ function scene2(room) {
           addNarration(room, `\u201CThe deeper exit was sealed for a reason. Something was found down there in the 60s.\u201D`, 'dialogue');
           room.state.flags.deep_knowledge = true;
         } else {
-          addNarration(room, 'The details are worse than expected. But knowledge is power.');
+          addNarration(room, `${npc.name} tells you more. The details are worse than expected. But knowledge is power.`);
           room.state.flags.extra_info = true;
         }
       } else if (c === 2) {
@@ -722,8 +1014,24 @@ function scene3(room) {
     addNarration(room, 'A break room. On the wall, someone has written: \u2018THEY WERE PEOPLE ONCE.\u2019');
   } else if (room.state.scenarioKey === 'the_woods') {
     addNarration(room, 'An old hunter\u2019s blind. Tally marks scratched into the wall. Hundreds of them.');
-  } else {
+  } else if (room.state.scenarioKey === 'the_bunker') {
     addNarration(room, 'A control room. One screen flickers\u2014something standing in a corridor below. Then the screen dies.');
+  } else if (room.state.scenarioKey === 'the_ship') {
+    addNarration(room, 'The captain\u2019s quarters. A logbook open on the desk. The last entry is just the word \u201CBELOW\u201D written over and over.');
+  } else if (room.state.scenarioKey === 'the_school') {
+    addNarration(room, 'The teacher\u2019s lounge. Coffee mugs still warm. On the whiteboard: \u201CDON\u2019T ANSWER THE PA.\u201D');
+  } else if (room.state.scenarioKey === 'the_subway') {
+    addNarration(room, 'An emergency alcove between tunnels. Someone was here before \u2014 scratched into the wall: \u201CTHEY REMEMBER THE ROUTE.\u201D');
+  } else if (room.state.scenarioKey === 'the_church') {
+    if (room.settings.triggers.includes('religious_trauma')) {
+      addNarration(room, 'A back office. A journal left open: \u201CThe paintings aren\u2019t keeping Them out. They\u2019re keeping something in.\u201D');
+    } else {
+      addNarration(room, 'The vestry. Candle stubs everywhere. A journal left open: \u201CThe glass isn\u2019t keeping Them out. It\u2019s keeping something in.\u201D');
+    }
+  } else if (room.state.scenarioKey === 'the_lighthouse') {
+    addNarration(room, 'The keeper\u2019s room at the top. Maps pinned to every wall, marked with X after X. The Xs are spreading closer to the lighthouse.');
+  } else {
+    addNarration(room, 'A room. Almost safe. On the wall, scratched in something dark: \u201CTHEY WERE HERE BEFORE US.\u201D');
   }
 
   // In short mode, skip individual vice moments and go straight to radio
@@ -893,8 +1201,24 @@ function scene5_content(room) {
       'The truck is right there. But bones cover the ground between you and it. Animal bones. Hundreds of them. Arranged in a circle.',
       'animal_harm',
       'The truck is right there. But bones cover the ground between you and it. Bones cover the ground. Hundreds of them. Arranged in a circle.');
-  } else {
+  } else if (room.state.scenarioKey === 'the_bunker') {
     addNarration(room, 'The stairs to Level 1. But the door is welded shut\u2014from the outside. Decades old.');
+  } else if (room.state.scenarioKey === 'the_ship') {
+    addNarration(room, 'The raft is on the deck. The water around the hull is black and moving \u2014 not waves, something else. Something waiting.');
+  } else if (room.state.scenarioKey === 'the_school') {
+    addNarration(room, 'The emergency exit. You can see the parking lot through the glass. But the door handle is ice cold and the glass is fogging from the outside.');
+  } else if (room.state.scenarioKey === 'the_subway') {
+    addNarration(room, 'A platform ahead \u2014 you can see the station lights. But the tunnel between you and it is full of Them, standing still like passengers waiting for a train.');
+  } else if (room.state.scenarioKey === 'the_church') {
+    if (room.settings.triggers.includes('religious_trauma')) {
+      addNarration(room, 'The tunnel from the storage room surfaces near the street. But something massive and dark blocks the final passage.');
+    } else {
+      addNarration(room, 'The catacomb tunnel surfaces in a graveyard behind the cathedral. But something massive and dark blocks the final passage.');
+    }
+  } else if (room.state.scenarioKey === 'the_lighthouse') {
+    addNarration(room, 'The generator is dead. The beam is gone. In the sudden dark, you can see Them on the rocks below \u2014 climbing.');
+  } else {
+    addNarration(room, 'The exit is right there. Close enough to taste the air beyond. But They stand between you and freedom, patient and still.');
   }
 
   const choices = room.state.flags.herding_knowledge
@@ -1159,9 +1483,14 @@ io.on('connection', (socket) => {
     if (!currentRoom) return;
     const room = rooms.get(currentRoom);
     if (!room || socket.id !== room.hostId) return;
+    if (!SCENARIOS[scenarioKey]) return;
     room.state.scenarioKey = scenarioKey;
     room.state.scenario = SCENARIOS[scenarioKey];
     broadcastState(room);
+  });
+
+  socket.on('get_scenarios', () => {
+    socket.emit('scenario_list', getScenarioList());
   });
 
   socket.on('start_character_creation', () => {
@@ -1240,3 +1569,6 @@ server.listen(PORT, () => {
   console.log(`\n  Ten Candles server running at http://localhost:${PORT}\n`);
   console.log(`  Share your IP/URL with friends to play together.\n`);
 });
+
+// Export scenario list for client use
+module.exports = { TRIGGER_LIST, SCENARIOS, getScenarioList };

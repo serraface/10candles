@@ -54,79 +54,139 @@
     z-index: 1;
     max-width: 800px;
     margin: 0 auto;
-    padding: 40px 30px;
+    padding: 40px 80px;
     min-height: 100vh;
   }
 
-  /* --- Candle Bar --- */
-  #candle-bar {
-    display: flex;
-    justify-content: center;
-    gap: 12px;
-    padding: 20px 0 30px;
-    position: sticky;
-    top: 0;
-    background: linear-gradient(to bottom, var(--void) 60%, transparent);
-    z-index: 10;
-  }
+  /* --- Candle Ring (replaces candle bar) --- */
+  #candle-bar { display: none; }
 
-  .candle-icon {
-    width: 20px;
-    height: 50px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    transition: all 1s ease;
+  #candle-ring {
+    position: fixed; inset: 0; pointer-events: none; z-index: 5;
   }
-
-  .candle-flame {
-    width: 10px;
-    height: 16px;
-    background: radial-gradient(ellipse, #ffe066, #ff8c00, transparent);
+  .ring-candle {
+    position: absolute;
+    display: flex; flex-direction: column; align-items: center;
+    transition: opacity 0.5s;
+  }
+  .ring-flame {
+    width: 20px; height: 40px;
+    background: radial-gradient(ellipse at 50% 90%, #ffe066 0%, #ff8c00 40%, #ff4500 70%, transparent 100%);
     border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
-    animation: flame 0.5s ease-in-out infinite alternate;
-    filter: blur(0.5px);
-    box-shadow: 0 0 8px #ff8c00, 0 0 20px #ff6a0066;
+    filter: blur(1px);
+    box-shadow: 0 0 15px #ff8c00, 0 0 40px #ff6a0044, 0 0 80px #ff6a0022;
+    animation: ringFlame 0.8s ease-in-out infinite alternate;
+    transition: all 0.5s;
   }
-
-  .candle-flame.out {
-    background: transparent;
+  .ring-flame.unlit {
+    opacity: 0;
+    transform: scale(0);
+    box-shadow: none;
+  }
+  .ring-flame.out {
+    opacity: 0;
+    width: 0; height: 0;
     box-shadow: none;
     animation: none;
-    height: 4px;
   }
-
-  .candle-flame.out::after {
+  @keyframes ringFlame {
+    0% { transform: scaleX(1) scaleY(1); }
+    33% { transform: scaleX(0.85) scaleY(1.1); }
+    66% { transform: scaleX(1.1) scaleY(0.9); }
+    100% { transform: scaleX(0.95) scaleY(1.05); }
+  }
+  .ring-candle-body {
+    width: 18px; height: 80px;
+    background: linear-gradient(to bottom, #f5e6c8 0%, #d4c090 30%, #c4a870 100%);
+    border-radius: 2px 2px 4px 4px;
+    position: relative;
+    box-shadow: inset -3px 0 6px rgba(0,0,0,0.2), inset 3px 0 6px rgba(0,0,0,0.1);
+    transition: all 0.8s;
+  }
+  .ring-candle-body.out {
+    background: linear-gradient(to bottom, #555 0%, #333 100%);
+    height: 50px;
+  }
+  /* Wax drip effect */
+  .ring-candle-body::before {
+    content: '';
+    position: absolute;
+    top: -2px; left: -3px; right: -3px;
+    height: 15px;
+    background: radial-gradient(ellipse at 30% 0%, #f5e6c8 0%, transparent 70%),
+                radial-gradient(ellipse at 70% 0%, #e8d4a8 0%, transparent 60%);
+    border-radius: 0 0 50% 50%;
+  }
+  /* Wax drip streaks */
+  .ring-candle-body::after {
+    content: '';
+    position: absolute;
+    top: 10px; left: -2px;
+    width: 5px; height: 20px;
+    background: linear-gradient(to bottom, #f5e6c8, transparent);
+    border-radius: 0 0 3px 3px;
+    opacity: 0.6;
+  }
+  /* Gothic sconce holder */
+  .ring-sconce {
+    width: 30px; height: 12px;
+    background: linear-gradient(to bottom, #4a3a2a, #2a1a10);
+    border-radius: 0 0 6px 6px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.1);
+  }
+  /* Sconce bracket */
+  .ring-sconce::after {
     content: '';
     display: block;
-    width: 3px;
-    height: 8px;
-    background: linear-gradient(to top, transparent, #66666644);
-    animation: smoke 2s ease-out forwards;
+    width: 16px; height: 6px;
+    margin: 0 auto;
+    background: linear-gradient(to bottom, #3a2a1a, #1a1008);
+    border-radius: 0 0 4px 4px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.4);
   }
 
-  @keyframes flame {
-    0% { transform: scaleX(1) scaleY(1); }
-    50% { transform: scaleX(0.85) scaleY(1.1); }
-    100% { transform: scaleX(1.1) scaleY(0.9); }
+  /* Candle light animation on opening */
+  @keyframes candleLight {
+    0% { opacity: 0; transform: scale(0); }
+    50% { opacity: 1; transform: scale(1.5); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  .ring-flame.lighting {
+    animation: candleLight 0.5s ease-out forwards;
+  }
+  .ring-flame.lighting-bloom {
+    box-shadow: 0 0 25px #ffe066, 0 0 60px #ff8c00, 0 0 100px #ff6a0066;
   }
 
-  @keyframes smoke {
-    0% { opacity: 0.6; transform: translateY(0); }
-    100% { opacity: 0; transform: translateY(-12px); }
+  /* Smoke wisp for extinguished candles */
+  .smoke-wisp {
+    position: absolute;
+    width: 8px; height: 30px;
+    top: -10px; left: 50%; transform: translateX(-50%);
+    background: linear-gradient(to top, #88888844, transparent);
+    border-radius: 50%;
+    animation: smokeRise 2.5s ease-out forwards;
+    filter: blur(3px);
+    pointer-events: none;
+  }
+  @keyframes smokeRise {
+    0% { opacity: 0.7; transform: translateX(-50%) translateY(0) scaleX(1); }
+    50% { opacity: 0.4; transform: translateX(-60%) translateY(-30px) scaleX(1.5); }
+    100% { opacity: 0; transform: translateX(-40%) translateY(-70px) scaleX(2); }
   }
 
-  .candle-body {
-    width: 8px;
-    height: 30px;
-    background: linear-gradient(to bottom, #f5e6c8, #d4c090);
-    border-radius: 1px 1px 2px 2px;
-    transition: opacity 1s;
+  /* Breeze flicker effect */
+  @keyframes breezeFlicker {
+    0% { transform: scaleX(1) scaleY(1) rotate(0deg); }
+    10% { transform: scaleX(0.5) scaleY(1.3) rotate(-8deg); }
+    20% { transform: scaleX(1.2) scaleY(0.7) rotate(5deg); }
+    30% { transform: scaleX(0.6) scaleY(1.2) rotate(-5deg); }
+    50% { transform: scaleX(0.4) scaleY(1.4) rotate(-10deg); }
+    70% { transform: scaleX(1.1) scaleY(0.8) rotate(3deg); }
+    100% { transform: scaleX(1) scaleY(1) rotate(0deg); }
   }
-
-  .candle-body.out {
-    background: linear-gradient(to bottom, #555, #333);
-    height: 14px;
+  .ring-flame.breeze {
+    animation: breezeFlicker 0.6s ease-in-out !important;
   }
 
   /* --- Title Screen --- */
@@ -195,11 +255,98 @@
     to { opacity: 1; transform: translateY(0); }
   }
 
-  /* --- Choices --- */
+  /* --- Paper-Style Choice Cards --- */
   #choices-panel {
     padding: 20px 0;
   }
 
+  .paper-choice {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 20px 24px;
+    margin-bottom: 14px;
+    background: linear-gradient(135deg, #2a2318 0%, #1e1a12 50%, #2a2318 100%);
+    border: 1px solid #3a3020;
+    color: var(--text);
+    font-family: 'Crimson Text', Georgia, serif;
+    font-size: 1.1em;
+    text-align: left;
+    cursor: grab;
+    border-radius: 2px;
+    transition: all 0.3s;
+    line-height: 1.5;
+    clip-path: polygon(0% 2%, 3% 0%, 7% 3%, 12% 0%, 16% 2%, 20% 0%, 25% 1%, 30% 0%, 35% 2%, 40% 0%, 45% 3%, 50% 0%, 55% 1%, 60% 0%, 65% 2%, 70% 0%, 75% 3%, 80% 0%, 85% 1%, 90% 0%, 95% 2%, 100% 0%, 100% 98%, 97% 100%, 93% 97%, 88% 100%, 83% 98%, 78% 100%, 73% 99%, 68% 100%, 63% 98%, 58% 100%, 53% 97%, 48% 100%, 43% 99%, 38% 100%, 33% 98%, 28% 100%, 23% 97%, 18% 100%, 13% 99%, 8% 100%, 3% 98%, 0% 100%);
+    box-shadow: 2px 3px 8px rgba(0,0,0,0.4);
+    background-image: linear-gradient(135deg, transparent 40%, rgba(255,255,255,0.03) 40%, rgba(255,255,255,0.03) 45%, transparent 45%);
+    opacity: 0;
+    animation: fadeInUp 0.5s ease forwards;
+    user-select: none;
+  }
+  .paper-choice:hover {
+    transform: rotate(-0.5deg) translateX(4px);
+    border-color: var(--flame);
+    box-shadow: 2px 3px 12px rgba(255,106,0,0.15);
+    cursor: grabbing;
+    color: var(--text-bright);
+  }
+  .paper-choice:active {
+    cursor: grabbing;
+    transform: rotate(-1deg) scale(0.98);
+  }
+  .paper-choice.dragging {
+    transition: none;
+  }
+  .paper-choice .choice-num {
+    color: var(--flame);
+    font-family: 'Cinzel', serif;
+    margin-right: 10px;
+    font-size: 0.9em;
+  }
+
+  /* Paper burn animation */
+  @keyframes paperBurn {
+    0% { filter: brightness(1); opacity: 1; }
+    15% { filter: brightness(1.5) sepia(0.5); border-color: #ff4500; }
+    30% { filter: brightness(2) sepia(1); transform: scale(0.97) rotate(-0.5deg); }
+    50% { filter: brightness(1.5) sepia(1); opacity: 0.7; transform: scale(0.93) rotate(0.3deg); }
+    70% { filter: brightness(0.5); opacity: 0.3; transform: scale(0.88); }
+    100% { filter: brightness(0); opacity: 0; transform: scale(0.8); max-height: 0; margin: 0; padding: 0; overflow: hidden; }
+  }
+  .paper-choice.burning {
+    animation: paperBurn 1.2s ease-out forwards;
+    pointer-events: none;
+  }
+  .paper-choice.selected-glow {
+    border-color: var(--flame) !important;
+    box-shadow: 0 0 20px rgba(255,106,0,0.4), 0 0 40px rgba(255,106,0,0.15) !important;
+  }
+  /* Ember particles during burn */
+  .paper-choice.burning::after {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 4px; height: 4px;
+    background: #ff6a00;
+    border-radius: 50%;
+    box-shadow:
+      10px -15px 0 #ff8c00,
+      -15px -10px 0 #ff4500,
+      20px -20px 0 1px #ffe066,
+      -8px -25px 0 #ff6a00,
+      15px 5px 0 #ff4500,
+      -20px -5px 0 1px #ff8c00;
+    animation: emberFloat 1.2s ease-out forwards;
+    opacity: 0;
+  }
+  @keyframes emberFloat {
+    0% { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+    20% { opacity: 1; transform: translate(-50%, -60%) scale(1); }
+    60% { opacity: 0.6; transform: translate(-40%, -80%) scale(0.8); }
+    100% { opacity: 0; transform: translate(-30%, -120%) scale(0); }
+  }
+
+  /* Legacy choice-btn kept for non-paper contexts (continue, etc.) */
   .choice-btn {
     display: block;
     width: 100%;
@@ -466,6 +613,61 @@
     to { opacity: 0; filter: brightness(0); }
   }
 
+  /* --- Credits Screen --- */
+  .credits-screen {
+    text-align: center;
+    padding: 60px 20px;
+    opacity: 0;
+    animation: fadeInSlow 2s ease forwards;
+  }
+  .credits-screen h2 {
+    font-family: 'Cinzel', serif;
+    color: var(--bone);
+    font-size: 1.5em;
+    letter-spacing: 4px;
+    margin-bottom: 30px;
+  }
+  .credits-screen .creator {
+    color: var(--text);
+    font-size: 1.1em;
+    margin-bottom: 10px;
+  }
+  .credits-screen a {
+    color: var(--flame);
+    text-decoration: none;
+    font-family: 'Cinzel', serif;
+    letter-spacing: 2px;
+    border-bottom: 1px solid var(--flame);
+    padding-bottom: 2px;
+    transition: all 0.3s;
+  }
+  .credits-screen a:hover {
+    color: var(--text-bright);
+    box-shadow: 0 2px 10px #ff6a0033;
+  }
+  @keyframes fadeInSlow {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* --- Ending fade overlay --- */
+  #ending-overlay {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 2s ease;
+  }
+  #ending-overlay.active {
+    opacity: 1;
+    pointer-events: all;
+  }
+  #ending-overlay.fade-out {
+    opacity: 0;
+  }
+
   /* --- Settings Screen --- */
   .settings-section {
     margin: 24px 0;
@@ -617,14 +819,21 @@
   @media (max-width: 600px) {
     #game-container { padding: 20px 16px; }
     #title-screen h1 { font-size: 2em; letter-spacing: 6px; }
-    .choice-btn { padding: 14px 16px; font-size: 1em; }
-    .candle-icon { width: 14px; height: 40px; gap: 8px; }
+    .paper-choice { padding: 14px 16px; font-size: 1em; }
     .trigger-grid { grid-template-columns: 1fr; }
     .length-cards { flex-direction: column; }
+    /* Smaller candles on mobile */
+    .ring-candle-body { width: 12px; height: 50px; }
+    .ring-flame { width: 14px; height: 28px; }
+    .ring-sconce { width: 22px; height: 8px; }
+    .ring-candle-body::before { height: 10px; left: -2px; right: -2px; }
+    .ring-candle-body::after { top: 7px; left: -1px; width: 4px; height: 14px; }
   }
 </style>
 </head>
 <body>
+<div id="candle-ring"></div>
+<div id="ending-overlay"></div>
 <div id="game-container">
   <div id="candle-bar"></div>
   <div id="narrative-panel"></div>
@@ -767,6 +976,7 @@ function nextScene() {
   currentSceneIdx++;
   if (currentSceneIdx < sceneSequence.length) {
     const sceneName = sceneSequence[currentSceneIdx];
+    triggerBreeze();
     SCENE_MAP[sceneName]();
   }
 }
@@ -781,7 +991,6 @@ function narrateFiltered(text, triggerTag, altText, cls) {
     if (altText !== null && altText !== undefined) {
       addNarration(altText, cls || '');
     }
-    // If altText is null, skip entirely
   } else {
     addNarration(text, cls || '');
   }
@@ -803,6 +1012,144 @@ let state = {
   pendingReroll: null
 };
 
+// ===== CANDLE RING SYSTEM =====
+const CANDLE_POSITIONS = [
+  // Top: 2 candles
+  { left: '25%', top: '15px', rotation: -3 },
+  { left: '75%', top: '15px', rotation: 4 },
+  // Left: 3 candles
+  { left: '15px', top: '25%', rotation: -5 },
+  { left: '15px', top: '50%', rotation: 2 },
+  { left: '15px', top: '75%', rotation: -2 },
+  // Right: 3 candles
+  { right: '15px', top: '25%', rotation: 5 },
+  { right: '15px', top: '50%', rotation: -4 },
+  { right: '15px', top: '75%', rotation: 3 },
+  // Bottom: 2 candles
+  { left: '25%', bottom: '20px', rotation: -1 },
+  { left: '75%', bottom: '20px', rotation: 2 }
+];
+
+let ringCandleElements = [];
+
+function createCandleRing(totalCandles) {
+  const ring = document.getElementById('candle-ring');
+  ring.innerHTML = '';
+  ringCandleElements = [];
+
+  for (let i = 0; i < totalCandles; i++) {
+    const pos = CANDLE_POSITIONS[i] || CANDLE_POSITIONS[i % CANDLE_POSITIONS.length];
+    const candle = document.createElement('div');
+    candle.className = 'ring-candle';
+    candle.style.transform = `rotate(${pos.rotation || 0}deg)`;
+
+    if (pos.left) candle.style.left = pos.left;
+    if (pos.right) candle.style.right = pos.right;
+    if (pos.top) candle.style.top = pos.top;
+    if (pos.bottom) candle.style.bottom = pos.bottom;
+
+    const flame = document.createElement('div');
+    flame.className = 'ring-flame unlit';
+    flame.style.animationDelay = `${Math.random() * 0.5}s`;
+
+    const body = document.createElement('div');
+    body.className = 'ring-candle-body';
+
+    const sconce = document.createElement('div');
+    sconce.className = 'ring-sconce';
+
+    candle.appendChild(flame);
+    candle.appendChild(body);
+    candle.appendChild(sconce);
+    ring.appendChild(candle);
+
+    ringCandleElements.push({ el: candle, flame, body, lit: false });
+  }
+}
+
+function lightCandleSequence(totalCandles, callback) {
+  let i = 0;
+  function lightNext() {
+    if (i >= totalCandles) {
+      if (callback) setTimeout(callback, 400);
+      return;
+    }
+    const c = ringCandleElements[i];
+    if (c) {
+      c.flame.classList.remove('unlit');
+      c.flame.classList.add('lighting', 'lighting-bloom');
+      c.lit = true;
+      setTimeout(() => {
+        c.flame.classList.remove('lighting', 'lighting-bloom');
+      }, 600);
+    }
+    i++;
+    setTimeout(lightNext, 300);
+  }
+  lightNext();
+}
+
+function renderCandles() {
+  const totalCandles = getInitialCandles();
+  // If ring not yet created with the right count, recreate
+  if (ringCandleElements.length !== totalCandles) {
+    createCandleRing(totalCandles);
+    // Light all that should be lit
+    for (let i = 0; i < totalCandles; i++) {
+      const c = ringCandleElements[i];
+      if (i < state.candles) {
+        c.flame.classList.remove('unlit', 'out');
+        c.lit = true;
+      } else {
+        c.flame.classList.add('out');
+        c.flame.classList.remove('unlit');
+        c.body.classList.add('out');
+        c.lit = false;
+      }
+    }
+  } else {
+    // Update existing ring
+    for (let i = 0; i < totalCandles; i++) {
+      const c = ringCandleElements[i];
+      if (i < state.candles) {
+        if (!c.lit) {
+          c.flame.classList.remove('unlit', 'out');
+          c.body.classList.remove('out');
+          c.lit = true;
+        }
+      } else {
+        if (c.lit) {
+          // Extinguish with smoke
+          extinguishCandle(c);
+        }
+      }
+    }
+  }
+}
+
+function extinguishCandle(c) {
+  c.lit = false;
+  c.flame.classList.add('out');
+  c.body.classList.add('out');
+
+  // Add smoke wisp
+  const wisp = document.createElement('div');
+  wisp.className = 'smoke-wisp';
+  c.flame.parentElement.appendChild(wisp);
+  setTimeout(() => wisp.remove(), 2600);
+}
+
+function triggerBreeze() {
+  ringCandleElements.forEach(c => {
+    if (c.lit) {
+      c.flame.classList.add('breeze');
+      setTimeout(() => {
+        c.flame.classList.remove('breeze');
+      }, 650);
+    }
+  });
+}
+
 // ===== DOM HELPERS =====
 const narrativePanel = () => document.getElementById('narrative-panel');
 const choicesPanel = () => document.getElementById('choices-panel');
@@ -811,22 +1158,6 @@ const statusBar = () => document.getElementById('status-bar');
 function clearPanels() {
   narrativePanel().innerHTML = '';
   choicesPanel().innerHTML = '';
-}
-
-function renderCandles() {
-  const bar = document.getElementById('candle-bar');
-  bar.innerHTML = '';
-  const totalCandles = getInitialCandles();
-  for (let i = 0; i < totalCandles; i++) {
-    const lit = i < state.candles;
-    const icon = document.createElement('div');
-    icon.className = 'candle-icon';
-    icon.innerHTML = `
-      <div class="candle-flame ${lit ? '' : 'out'}" style="animation-delay:${Math.random()*0.5}s"></div>
-      <div class="candle-body ${lit ? '' : 'out'}"></div>
-    `;
-    bar.appendChild(icon);
-  }
 }
 
 function addNarration(text, cls = '') {
@@ -852,19 +1183,71 @@ function addDivider() {
   narrativePanel().appendChild(div);
 }
 
+// ===== PAPER CHOICE DRAG HANDLER =====
+function attachDragBehavior(el) {
+  let startX = 0, startY = 0, isDragging = false;
+
+  el.addEventListener('mousedown', (e) => {
+    startX = e.clientX;
+    startY = e.clientY;
+    isDragging = true;
+    el.classList.add('dragging');
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!isDragging) return;
+    const dx = (e.clientX - startX) * 0.15;
+    const dy = (e.clientY - startY) * 0.05;
+    const rot = dx * 0.3;
+    el.style.transform = `translateX(${dx}px) translateY(${dy}px) rotate(${rot}deg)`;
+  });
+
+  const release = () => {
+    if (!isDragging) return;
+    isDragging = false;
+    el.classList.remove('dragging');
+    el.style.transform = '';
+  };
+  document.addEventListener('mouseup', release);
+  el.addEventListener('mouseleave', () => {
+    if (isDragging) {
+      // Keep dragging until mouseup
+    }
+  });
+}
+
 function showChoices(options, callback) {
   const panel = choicesPanel();
   panel.innerHTML = '';
   options.forEach((opt, i) => {
     const btn = document.createElement('button');
-    btn.className = 'choice-btn';
+    btn.className = 'paper-choice';
     btn.style.animationDelay = `${i * 0.1}s`;
     btn.innerHTML = `<span class="choice-num">${String.fromCharCode(9670)}</span> ${opt}`;
+
+    attachDragBehavior(btn);
+
     btn.onclick = () => {
-      panel.innerHTML = '';
-      // Show chosen option as narration
-      addNarration(`\u25B8 ${opt}`, 'dialogue');
-      callback(i);
+      // Prevent double-clicks
+      if (btn.classList.contains('burning')) return;
+
+      // Glow the selected choice
+      btn.classList.add('selected-glow');
+
+      // Burn all paper choices with staggered delays
+      const allChoices = panel.querySelectorAll('.paper-choice');
+      allChoices.forEach((choice, idx) => {
+        setTimeout(() => {
+          choice.classList.add('burning');
+        }, idx * 100);
+      });
+
+      // After burn animation completes, proceed
+      setTimeout(() => {
+        panel.innerHTML = '';
+        addNarration(`\u25B8 ${opt}`, 'dialogue');
+        callback(i);
+      }, 1200 + allChoices.length * 100);
     };
     panel.appendChild(btn);
   });
@@ -969,6 +1352,9 @@ function loseCandle(reason, callback) {
   state.candles--;
   if (reason) addNarration(reason);
 
+  // Trigger breeze on all candles
+  triggerBreeze();
+
   // Flash effect
   const overlay = document.createElement('div');
   overlay.className = 'candle-lost-overlay';
@@ -1014,47 +1400,53 @@ function livingNpcs() { return state.npcs.filter(n => n.alive); }
 // ===== GAME FLOW =====
 
 function startGame() {
-  renderCandles();
+  // Create the candle ring with 10 candles (all unlit initially)
+  const totalCandles = getInitialCandles();
+  createCandleRing(totalCandles);
+
   clearPanels();
 
-  const np = narrativePanel();
-  np.innerHTML = `
-    <div id="title-screen">
-      <h1>TEN CANDLES</h1>
-      <div class="subtitle">A Tragic Horror Experience</div>
-    </div>
-  `;
+  // Light candles one by one, then show title
+  lightCandleSequence(totalCandles, () => {
+    const np = narrativePanel();
+    np.innerHTML = `
+      <div id="title-screen">
+        <h1>TEN CANDLES</h1>
+        <div class="subtitle">A Tragic Horror Experience</div>
+      </div>
+    `;
 
-  setTimeout(() => {
-    addNarration("The world has been dark for ten days.");
-    setTimeout(() => addNarration("They came with the darkness."), 800);
-    setTimeout(() => addNarration("You have ten candles."), 1600);
-    setTimeout(() => addNarration("You will not survive."), 2400);
     setTimeout(() => {
-      addNarration("But maybe, in the end, your light meant something.");
-      addDivider();
-      showChoices([
-        "The Last Ward \u2014 A hospital overrun. Twelve blocks to the harbor.",
-        "The Ranger Station \u2014 Deep woods. Three miles to the highway.",
-        "The Underground \u2014 A bunker. Three levels to the surface."
-      ], (c) => {
-        const keys = ["the_hospital", "the_woods", "the_bunker"];
-        state.scenarioKey = keys[c];
-        state.scenario = SCENARIOS[keys[c]];
-        state.npcs = state.scenario.npcs.map(n => ({ ...n, alive: true, trust: 1 }));
+      addNarration("The world has been dark for ten days.");
+      setTimeout(() => addNarration("They came with the darkness."), 800);
+      setTimeout(() => addNarration("You have ten candles."), 1600);
+      setTimeout(() => addNarration("You will not survive."), 2400);
+      setTimeout(() => {
+        addNarration("But maybe, in the end, your light meant something.");
+        addDivider();
+        showChoices([
+          "The Last Ward \u2014 A hospital overrun. Twelve blocks to the harbor.",
+          "The Ranger Station \u2014 Deep woods. Three miles to the highway.",
+          "The Underground \u2014 A bunker. Three levels to the surface."
+        ], (c) => {
+          const keys = ["the_hospital", "the_woods", "the_bunker"];
+          state.scenarioKey = keys[c];
+          state.scenario = SCENARIOS[keys[c]];
+          state.npcs = state.scenario.npcs.map(n => ({ ...n, alive: true, trust: 1 }));
 
-        // Apply child_harm trigger to Jenny's description
-        if (hasTrigger("child_harm") && state.scenarioKey === "the_hospital") {
-          const jenny = state.npcs.find(n => n.name === "Jenny");
-          if (jenny) {
-            jenny.desc = "a young woman who hasn\u2019t spoken since the lights went out";
+          // Apply child_harm trigger to Jenny's description
+          if (hasTrigger("child_harm") && state.scenarioKey === "the_hospital") {
+            const jenny = state.npcs.find(n => n.name === "Jenny");
+            if (jenny) {
+              jenny.desc = "a young woman who hasn\u2019t spoken since the lights went out";
+            }
           }
-        }
 
-        showSettingsScreen();
-      });
-    }, 3200);
-  }, 1000);
+          showSettingsScreen();
+        });
+      }, 3200);
+    }, 1000);
+  });
 }
 
 // ===== SETTINGS SCREEN =====
@@ -1935,7 +2327,7 @@ function finalCandles() {
 function theEnd() {
   state.darkened = true;
   clearPanels();
-  document.getElementById('candle-bar').style.display = 'none';
+  document.getElementById('candle-ring').style.display = 'none';
   statusBar().style.display = 'none';
 
   // Darken the ambient light
@@ -2008,25 +2400,86 @@ function theEnd() {
         title.style.marginTop = '40px';
         narrativePanel().appendChild(title);
 
-        showChoices(["Play Again", "Let the dark take you"], (c2) => {
-          if (c2 === 0) {
-            // Reset state
-            state = {
-              candles: 10, character: {}, scenario: null, scenarioKey: "",
-              npcs: [], inventory: [], flags: {}, dicePool: 6, hopeDice: 2,
-              scene: 0, darkened: false, pendingReroll: null
-            };
-            gameSettings = { length: "medium", triggers: [] };
-            sceneSequence = [];
-            currentSceneIdx = 0;
-            document.getElementById('candle-bar').style.display = 'flex';
-            document.body.style.setProperty('--flame-glow', '#ff6a0055');
-            startGame();
-          } else {
+        // Begin ending sequence: fade to black, credits, then play again
+        setTimeout(() => {
+          const overlay = document.getElementById('ending-overlay');
+          overlay.classList.add('active');
+
+          // Pure blackness for 3 seconds
+          setTimeout(() => {
+            // Clear game content behind overlay
             clearPanels();
-            addNarration("The dark remembers you.", "system");
-          }
-        });
+
+            // Fade overlay back out to reveal credits
+            setTimeout(() => {
+              overlay.classList.add('fade-out');
+
+              // Build credits screen
+              const creditsDiv = document.createElement('div');
+              creditsDiv.className = 'credits-screen';
+              creditsDiv.innerHTML = `
+                <h2>Thank you for playing.</h2>
+              `;
+              narrativePanel().appendChild(creditsDiv);
+
+              // After a pause, show creator credit
+              setTimeout(() => {
+                const creatorLine = document.createElement('p');
+                creatorLine.className = 'creator';
+                creatorLine.textContent = 'Ten Candles was created by Stephen Dewey.';
+                creatorLine.style.opacity = '0';
+                creatorLine.style.animation = 'fadeInSlow 2s ease forwards';
+                creditsDiv.appendChild(creatorLine);
+
+                setTimeout(() => {
+                  const linkLine = document.createElement('p');
+                  linkLine.className = 'creator';
+                  linkLine.innerHTML = 'Support the creator: <a href="https://cavalrygames.com/ten-candles" target="_blank" rel="noopener">cavalrygames.com/ten-candles</a>';
+                  linkLine.style.opacity = '0';
+                  linkLine.style.animation = 'fadeInSlow 2s ease forwards';
+                  linkLine.style.animationDelay = '0.5s';
+                  creditsDiv.appendChild(linkLine);
+
+                  // Show play again button
+                  setTimeout(() => {
+                    const btnContainer = document.createElement('div');
+                    btnContainer.style.marginTop = '40px';
+                    btnContainer.style.opacity = '0';
+                    btnContainer.style.animation = 'fadeInSlow 1.5s ease forwards';
+
+                    const playAgainBtn = document.createElement('button');
+                    playAgainBtn.className = 'continue-btn';
+                    playAgainBtn.textContent = 'Play Again';
+                    playAgainBtn.style.display = 'inline-block';
+                    playAgainBtn.onclick = () => {
+                      // Reset state
+                      state = {
+                        candles: 10, character: {}, scenario: null, scenarioKey: "",
+                        npcs: [], inventory: [], flags: {}, dicePool: 6, hopeDice: 2,
+                        scene: 0, darkened: false, pendingReroll: null
+                      };
+                      gameSettings = { length: "medium", triggers: [] };
+                      sceneSequence = [];
+                      currentSceneIdx = 0;
+                      overlay.classList.remove('active', 'fade-out');
+                      document.getElementById('candle-ring').style.display = '';
+                      document.body.style.setProperty('--flame-glow', '#ff6a0055');
+                      startGame();
+                    };
+                    btnContainer.appendChild(playAgainBtn);
+                    creditsDiv.appendChild(btnContainer);
+                  }, 2000);
+                }, 2000);
+              }, 2000);
+
+              // Remove overlay after fade
+              setTimeout(() => {
+                overlay.classList.remove('active', 'fade-out');
+                overlay.style.opacity = '0';
+              }, 2500);
+            }, 3000);
+          }, 2000);
+        }, 2000);
       }, 11000);
     });
   }, 9000);

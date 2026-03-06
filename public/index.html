@@ -285,6 +285,11 @@
     100% { filter: brightness(0); opacity: 0; transform: scale(0.8); height: 0; margin: 0; padding: 0; overflow: hidden; }
   }
   .paper-choice.burning { animation: paperBurn 1.2s ease-out forwards; pointer-events: none; }
+  .paper-choice.fading-out {
+    opacity: 0; transform: translateY(-4px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+    pointer-events: none;
+  }
 
   /* Buttons */
   .submit-btn, .action-btn {

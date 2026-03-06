@@ -64,6 +64,24 @@
   #candle-ring {
     position: fixed; inset: 0; pointer-events: none; z-index: 5;
   }
+  .ring-flame:not(.unlit):not(.out) {
+    pointer-events: all;
+    cursor: pointer;
+  }
+  .ring-flame:not(.unlit):not(.out):hover {
+    filter: blur(0.6px) brightness(0.7);
+    transition: filter 0.2s;
+  }
+  .narration.player-narrative {
+    color: var(--flame);
+    font-style: italic;
+    border-left: 2px solid var(--flame);
+    padding-left: 12px;
+  }
+  .narration.trait-burned {
+    color: #ff6b08;
+    font-weight: 600;
+  }
   .ring-candle {
     position: absolute;
     display: flex; flex-direction: column; align-items: center;
@@ -374,6 +392,12 @@
   .paper-choice.selected-glow {
     border-color: var(--flame) !important;
     box-shadow: 0 0 20px rgba(255,106,0,0.4), 0 0 40px rgba(255,106,0,0.15) !important;
+  }
+  .paper-choice.fading-out {
+    opacity: 0;
+    transform: translateY(-4px);
+    transition: opacity 0.6s ease, transform 0.6s ease;
+    pointer-events: none;
   }
   /* Ember particles during burn */
   .paper-choice.burning::after {
@@ -1221,7 +1245,7 @@ function narrateFiltered(text, triggerTag, altText, cls) {
 // ===== STATE =====
 let state = {
   candles: 10,
-  character: {},
+  character: { virtueBurned: false, viceBurned: false, momentBurned: false },
   scenario: null,
   scenarioKey: "",
   npcs: [],
@@ -1302,6 +1326,14 @@ function createCandleRing(totalCandles) {
     // Ambient glow beneath candle
     const glow = document.createElement('div');
     glow.className = 'ring-candle-glow';
+
+    // Click-to-extinguish handler for narrative control
+    flame.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const candleObj = ringCandleElements.find(obj => obj.flame === flame);
+      if (!candleObj || !candleObj.lit) return;
+      showCandleExtinguishPrompt(candleObj);
+    });
 
     candle.appendChild(flame);
     candle.appendChild(wick);
@@ -1404,6 +1436,93 @@ function extinguishCandle(c) {
   setTimeout(() => wisp.remove(), 2600);
 }
 
+let candleClickActive = false;
+function showCandleExtinguishPrompt(candleObj) {
+  if (candleClickActive) return;
+  candleClickActive = true;
+  const savedChoices = choicesPanel().innerHTML;
+  showChoices(
+    ["Extinguish this candle to take control of the narrative", "Leave it burning"],
+    (c) => {
+      if (c === 0) {
+        extinguishCandle(candleObj);
+        state.candles--;
+        updateStatus();
+        addNarration(`A candle goes out by your hand \u2014 ${state.candles} remain.`, 'system');
+        if (state.candles <= 0) {
+          candleClickActive = false;
+          setTimeout(() => theEnd(), 2500);
+          return;
+        }
+        showTextInput("Your Moment", "What happens next? You control this moment.", (text) => {
+          if (text) {
+            addNarration(text, 'player-narrative');
+          }
+          candleClickActive = false;
+          choicesPanel().innerHTML = savedChoices;
+        });
+      } else {
+        candleClickActive = false;
+        choicesPanel().innerHTML = savedChoices;
+      }
+    }
+  );
+}
+
+function showBurnPrompt(pool, difficulty, bonus, callback) {
+  const options = [];
+  const actions = [];
+
+  const virtueData = VIRTUES.find(v => v.id === state.character.virtue);
+  const viceData = VICES.find(v => v.id === state.character.vice);
+
+  if (!state.character.virtueBurned && virtueData) {
+    options.push(`Burn ${virtueData.label} (+1 die)`);
+    actions.push('virtue');
+  }
+  if (!state.character.viceBurned && viceData) {
+    options.push(`Burn ${viceData.label} (-1 die, +1 hope)`);
+    actions.push('vice');
+  }
+  if (!state.character.momentBurned) {
+    options.push(`Burn Moment of Truth (auto-success)`);
+    actions.push('moment');
+  }
+  options.push("Roll normally");
+  actions.push('none');
+
+  // If nothing to burn, just roll
+  if (actions.length === 1) {
+    setTimeout(() => showDiceRoll(pool, difficulty, callback), 400);
+    return;
+  }
+
+  addNarration("The dice are gathered. Will you sacrifice a part of yourself?");
+  showChoices(options, (c) => {
+    const action = actions[c];
+    if (action === 'virtue') {
+      state.character.virtueBurned = true;
+      addNarration(`You burn your ${virtueData.label}. It flares bright, then is gone forever.`, 'trait-burned');
+      const newPool = pool + 1;
+      setTimeout(() => showDiceRoll(newPool, difficulty, callback), 600);
+    } else if (action === 'vice') {
+      state.character.viceBurned = true;
+      addNarration(`You burn your ${viceData.label}. It consumes itself, leaving a hollow clarity.`, 'trait-burned');
+      const newPool = Math.max(1, pool - 1);
+      state.hopeDice = Math.min(3, state.hopeDice + 1);
+      updateStatus();
+      setTimeout(() => showDiceRoll(newPool, difficulty, callback), 600);
+    } else if (action === 'moment') {
+      state.character.momentBurned = true;
+      addNarration(`You burn your Moment of Truth: \u201C${state.character.moment}\u201D`, 'trait-burned');
+      addNarration("The moment ignites. You succeed absolutely, but the words are ash now.", 'trait-burned');
+      setTimeout(() => callback(true), 600);
+    } else {
+      setTimeout(() => showDiceRoll(pool, difficulty, callback), 400);
+    }
+  });
+}
+
 function triggerBreeze() {
   ringCandleElements.forEach(c => {
     if (c.lit) {
@@ -1499,20 +1618,18 @@ function showChoices(options, callback) {
       // Glow the selected choice
       btn.classList.add('selected-glow');
 
-      // Burn all paper choices with staggered delays
+      // Fade out all choices together
       const allChoices = panel.querySelectorAll('.paper-choice');
-      allChoices.forEach((choice, idx) => {
-        setTimeout(() => {
-          choice.classList.add('burning');
-        }, idx * 100);
+      allChoices.forEach(choice => {
+        if (choice !== btn) choice.classList.add('fading-out');
       });
 
-      // After burn animation completes, proceed
+      // After fade, proceed
       setTimeout(() => {
         panel.innerHTML = '';
         addNarration(`\u25B8 ${opt}`, 'dialogue');
         callback(i);
-      }, 1200 + allChoices.length * 100);
+      }, 800);
     };
     panel.appendChild(btn);
   });
@@ -1610,7 +1727,7 @@ function showDiceRoll(pool, difficulty, callback) {
 function attempt(desc, difficulty, bonus, callback) {
   const pool = Math.max(1, state.dicePool + (bonus || 0));
   addNarration(desc);
-  setTimeout(() => showDiceRoll(pool, difficulty, callback), 400);
+  setTimeout(() => showBurnPrompt(pool, difficulty, bonus, callback), 400);
 }
 
 function loseCandle(reason, callback) {
@@ -1852,6 +1969,9 @@ function characterCreation() {
 
   showTextInput("Your Name", "Enter your name...", (name) => {
     state.character.name = name || "The Nameless One";
+    state.character.virtueBurned = false;
+    state.character.viceBurned = false;
+    state.character.momentBurned = false;
     addNarration(`${state.character.name}. The dark will learn that name.`);
 
     setTimeout(() => {
@@ -2754,19 +2874,7 @@ function theEnd() {
                     playAgainBtn.textContent = 'Play Again';
                     playAgainBtn.style.display = 'inline-block';
                     playAgainBtn.onclick = () => {
-                      // Reset state
-                      state = {
-                        candles: 10, character: {}, scenario: null, scenarioKey: "",
-                        npcs: [], inventory: [], flags: {}, dicePool: 6, hopeDice: 2,
-                        scene: 0, darkened: false, pendingReroll: null
-                      };
-                      gameSettings = { length: "medium", triggers: [] };
-                      sceneSequence = [];
-                      currentSceneIdx = 0;
-                      overlay.classList.remove('active', 'fade-out');
-                      document.getElementById('candle-ring').style.display = '';
-                      document.body.style.setProperty('--flame-glow', '#ff6a0055');
-                      startGame();
+                      window.location.href = '/';
                     };
                     btnContainer.appendChild(playAgainBtn);
                     creditsDiv.appendChild(btnContainer);

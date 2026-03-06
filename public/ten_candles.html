@@ -466,12 +466,161 @@
     to { opacity: 0; filter: brightness(0); }
   }
 
+  /* --- Settings Screen --- */
+  .settings-section {
+    margin: 24px 0;
+  }
+
+  .settings-section > label {
+    display: block;
+    font-family: 'Cinzel', serif;
+    color: var(--bone);
+    font-size: 1.1em;
+    margin-bottom: 4px;
+    letter-spacing: 2px;
+  }
+
+  .settings-subtitle {
+    color: var(--text-dim);
+    font-size: 0.9em;
+    font-style: italic;
+    margin-bottom: 12px;
+    display: block;
+  }
+
+  .trigger-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin: 12px 0;
+  }
+
+  .trigger-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: #0e0d0b;
+    border: 1px solid #2a2018;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.3s;
+  }
+
+  .trigger-item:hover {
+    border-color: #3a3020;
+  }
+
+  .trigger-item.active {
+    border-color: var(--flame);
+    background: #1a150d;
+  }
+
+  .trigger-item input {
+    display: none;
+  }
+
+  .trigger-check {
+    width: 16px;
+    height: 16px;
+    border: 1px solid #3a3020;
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s;
+    flex-shrink: 0;
+  }
+
+  .trigger-item.active .trigger-check {
+    background: var(--flame);
+    border-color: var(--flame);
+  }
+
+  .trigger-item.active .trigger-check::after {
+    content: '\2713';
+    color: var(--void);
+    font-size: 11px;
+    font-weight: bold;
+  }
+
+  .trigger-label {
+    font-size: 0.9em;
+    color: var(--text-dim);
+    line-height: 1.3;
+  }
+
+  .trigger-item.active .trigger-label {
+    color: var(--text);
+  }
+
+  /* Length cards use same style as scenario choice cards */
+  .length-cards {
+    display: flex;
+    gap: 12px;
+    margin: 12px 0;
+    flex-wrap: wrap;
+  }
+
+  .length-card {
+    flex: 1;
+    min-width: 150px;
+    padding: 16px;
+    background: linear-gradient(135deg, #1a1510, #141210);
+    border: 1px solid #3a3020;
+    color: var(--text);
+    font-family: 'Crimson Text', Georgia, serif;
+    cursor: pointer;
+    border-radius: 4px;
+    transition: all 0.3s ease;
+    text-align: center;
+  }
+
+  .length-card:hover {
+    background: linear-gradient(135deg, #2a2015, #1e1a14);
+    border-color: var(--flame);
+    color: var(--text-bright);
+    box-shadow: 0 0 15px #ff6a0022, inset 0 0 30px #ff6a0008;
+  }
+
+  .length-card.selected {
+    border-color: var(--flame);
+    background: linear-gradient(135deg, #2a1a0a, #1a1208);
+    box-shadow: 0 0 20px #ff6a0033;
+    color: var(--text-bright);
+  }
+
+  .length-card .length-name {
+    font-family: 'Cinzel', serif;
+    font-size: 1.1em;
+    color: var(--bone);
+    letter-spacing: 2px;
+    margin-bottom: 6px;
+  }
+
+  .length-card.selected .length-name {
+    color: var(--flame);
+  }
+
+  .length-card .length-desc {
+    font-size: 0.9em;
+    color: var(--text-dim);
+    font-style: italic;
+    line-height: 1.4;
+  }
+
+  .length-card.selected .length-desc {
+    color: var(--text);
+  }
+
   /* Responsive */
   @media (max-width: 600px) {
     #game-container { padding: 20px 16px; }
     #title-screen h1 { font-size: 2em; letter-spacing: 6px; }
     .choice-btn { padding: 14px 16px; font-size: 1em; }
     .candle-icon { width: 14px; height: 40px; gap: 8px; }
+    .trigger-grid { grid-template-columns: 1fr; }
+    .length-cards { flex-direction: column; }
   }
 </style>
 </head>
@@ -555,6 +704,89 @@ const VICES = [
   { id: "obsession", label: "Obsession", desc: "You fixate. You lose sight of what\u2019s around you." }
 ];
 
+// ===== TRIGGER DEFINITIONS =====
+const TRIGGER_OPTIONS = [
+  { id: "sexual_assault", label: "Sexual assault / sexual violence" },
+  { id: "child_harm", label: "Harm to children" },
+  { id: "animal_harm", label: "Harm to animals" },
+  { id: "torture", label: "Torture / prolonged suffering" },
+  { id: "sexual_content", label: "Sexual content" },
+  { id: "body_horror", label: "Body horror / grotesque descriptions" },
+  { id: "self_harm", label: "Suicide / self-harm" },
+  { id: "gore", label: "Graphic violence / gore" },
+  { id: "substance_abuse", label: "Drug / alcohol abuse" },
+  { id: "claustrophobia", label: "Enclosed spaces / being trapped" },
+  { id: "suffocation", label: "Drowning / suffocation" },
+  { id: "religious_trauma", label: "Religious / spiritual horror" },
+  { id: "cannibalism", label: "Cannibalism" },
+  { id: "mind_control", label: "Mind control / loss of autonomy" }
+];
+
+// ===== GAME SETTINGS =====
+let gameSettings = {
+  length: "medium",
+  triggers: []
+};
+
+let sceneSequence = [];
+let currentSceneIdx = 0;
+
+const SCENE_MAP = {
+  scene1: scene1,
+  scene2: scene2,
+  scene3: scene3,
+  scene4: scene4,
+  scene5: scene5,
+  scene6: scene6
+};
+
+function buildSceneSequence() {
+  if (gameSettings.length === "short") {
+    sceneSequence = ["scene1", "scene3", "scene6"];
+  } else if (gameSettings.length === "long") {
+    sceneSequence = ["scene1", "scene2", "scene3", "scene4", "scene5", "scene6"];
+  } else {
+    // medium (default)
+    sceneSequence = ["scene1", "scene2", "scene3", "scene5", "scene6"];
+  }
+  currentSceneIdx = 0;
+}
+
+function getInitialCandles() {
+  if (gameSettings.length === "short") return 6;
+  if (gameSettings.length === "long") return 10;
+  return 8; // medium
+}
+
+function getScene6BurnTarget() {
+  if (gameSettings.length === "short") return 2;
+  return 3; // medium and long
+}
+
+function nextScene() {
+  currentSceneIdx++;
+  if (currentSceneIdx < sceneSequence.length) {
+    const sceneName = sceneSequence[currentSceneIdx];
+    SCENE_MAP[sceneName]();
+  }
+}
+
+// ===== CONTENT SAFETY HELPER =====
+function hasTrigger(tag) {
+  return gameSettings.triggers.includes(tag);
+}
+
+function narrateFiltered(text, triggerTag, altText, cls) {
+  if (hasTrigger(triggerTag)) {
+    if (altText !== null && altText !== undefined) {
+      addNarration(altText, cls || '');
+    }
+    // If altText is null, skip entirely
+  } else {
+    addNarration(text, cls || '');
+  }
+}
+
 // ===== STATE =====
 let state = {
   candles: 10,
@@ -584,7 +816,8 @@ function clearPanels() {
 function renderCandles() {
   const bar = document.getElementById('candle-bar');
   bar.innerHTML = '';
-  for (let i = 0; i < 10; i++) {
+  const totalCandles = getInitialCandles();
+  for (let i = 0; i < totalCandles; i++) {
     const lit = i < state.candles;
     const icon = document.createElement('div');
     icon.className = 'candle-icon';
@@ -809,10 +1042,112 @@ function startGame() {
         state.scenarioKey = keys[c];
         state.scenario = SCENARIOS[keys[c]];
         state.npcs = state.scenario.npcs.map(n => ({ ...n, alive: true, trust: 1 }));
-        characterCreation();
+
+        // Apply child_harm trigger to Jenny's description
+        if (hasTrigger("child_harm") && state.scenarioKey === "the_hospital") {
+          const jenny = state.npcs.find(n => n.name === "Jenny");
+          if (jenny) {
+            jenny.desc = "a young woman who hasn\u2019t spoken since the lights went out";
+          }
+        }
+
+        showSettingsScreen();
       });
     }, 3200);
   }, 1000);
+}
+
+// ===== SETTINGS SCREEN =====
+function showSettingsScreen() {
+  clearPanels();
+  addSceneTitle("SETTINGS");
+  addDivider();
+
+  const np = narrativePanel();
+
+  // --- Game Length Section ---
+  const lengthSection = document.createElement('div');
+  lengthSection.className = 'settings-section';
+  lengthSection.innerHTML = `
+    <label>GAME LENGTH</label>
+    <span class="settings-subtitle">Choose the pace of your descent.</span>
+  `;
+
+  const lengthCards = document.createElement('div');
+  lengthCards.className = 'length-cards';
+
+  const lengths = [
+    { id: "short", name: "SHORT", desc: "3 scenes. Quick and brutal. ~15 minutes." },
+    { id: "medium", name: "MEDIUM", desc: "5 scenes. The full descent. ~30 minutes." },
+    { id: "long", name: "LONG", desc: "6 scenes. Every moment matters. ~45 minutes." }
+  ];
+
+  lengths.forEach(len => {
+    const card = document.createElement('div');
+    card.className = `length-card${len.id === gameSettings.length ? ' selected' : ''}`;
+    card.dataset.length = len.id;
+    card.innerHTML = `
+      <div class="length-name">${len.name}</div>
+      <div class="length-desc">${len.desc}</div>
+    `;
+    card.onclick = () => {
+      gameSettings.length = len.id;
+      lengthCards.querySelectorAll('.length-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+    };
+    lengthCards.appendChild(card);
+  });
+
+  lengthSection.appendChild(lengthCards);
+  np.appendChild(lengthSection);
+
+  // --- Lines and Veils Section ---
+  const triggerSection = document.createElement('div');
+  triggerSection.className = 'settings-section';
+  triggerSection.innerHTML = `
+    <label>LINES AND VEILS</label>
+    <span class="settings-subtitle">Select content to exclude from the story. No explanation needed.</span>
+  `;
+
+  const triggerGrid = document.createElement('div');
+  triggerGrid.className = 'trigger-grid';
+
+  TRIGGER_OPTIONS.forEach(trigger => {
+    const item = document.createElement('div');
+    item.className = 'trigger-item';
+    item.innerHTML = `
+      <input type="checkbox" value="${trigger.id}">
+      <div class="trigger-check"></div>
+      <span class="trigger-label">${trigger.label}</span>
+    `;
+    item.onclick = () => {
+      const cb = item.querySelector('input');
+      cb.checked = !cb.checked;
+      item.classList.toggle('active', cb.checked);
+      if (cb.checked) {
+        if (!gameSettings.triggers.includes(trigger.id)) {
+          gameSettings.triggers.push(trigger.id);
+        }
+      } else {
+        gameSettings.triggers = gameSettings.triggers.filter(t => t !== trigger.id);
+      }
+    };
+    triggerGrid.appendChild(item);
+  });
+
+  triggerSection.appendChild(triggerGrid);
+  np.appendChild(triggerSection);
+
+  addDivider();
+
+  // Continue button
+  showContinue(() => {
+    // Apply settings
+    state.candles = getInitialCandles();
+    buildSceneSequence();
+    renderCandles();
+    characterCreation();
+  });
 }
 
 function characterCreation() {
@@ -905,7 +1240,10 @@ function beginStory() {
 
   setTimeout(() => {
     addNarration("These things are true: The world is dark. And you are alive.", "system");
-    showContinue(() => scene1());
+    showContinue(() => {
+      currentSceneIdx = 0;
+      SCENE_MAP[sceneSequence[0]]();
+    });
   }, delay + 600);
 }
 
@@ -922,7 +1260,11 @@ function scene1() {
     setTimeout(() => {
       addNarration("\u201CI hear them in there,\u201D he whispers. \u201CAt least two.\u201D", "dialogue");
       addNarration("Dr. Rivas holds up a bottle of rubbing alcohol. \u201CWe could make a distraction. Burn something on the far side.\u201D");
-      addNarration("Jenny silently points at the ceiling tiles. An air duct.");
+      if (hasTrigger("child_harm")) {
+        addNarration("Jenny silently points at the ceiling tiles. A way through above.");
+      } else {
+        addNarration("Jenny silently points at the ceiling tiles. An air duct.");
+      }
       showChoices([
         "Force the door and move fast\u2014speed is survival.",
         "Use Dr. Rivas\u2019s distraction\u2014set a fire to draw Them away.",
@@ -944,18 +1286,41 @@ function scene1() {
       ], resolveScene1);
     }, 1200);
   } else {
-    addNarration("The corridor to Level 2 stretches ahead, emergency lights dead. Your lantern cuts a small circle of gold in the black. Colonel Voss checks his watch out of habit.");
-    setTimeout(() => {
-      addNarration("\u201CThe air recycler has maybe four hours,\u201D Lin says, matter-of-fact. \u201CWe move or we suffocate.\u201D", "dialogue");
-      addNarration("Petra whispers: \u201CDo not go gentle into that good night\u2026\u201D");
-      addNarration("There\u2019s a maintenance shaft to the left. Narrower, but it bypasses the main corridor.");
-      showChoices([
-        "Take the main corridor. Stay together, stay alert.",
-        "Use the maintenance shaft. Tight, but less exposed.",
-        "Split up\u2014half through each route, meet at the Level 2 junction.",
-        "Send Lin ahead to scout. She knows the layout."
-      ], resolveScene1);
-    }, 1200);
+    if (hasTrigger("suffocation")) {
+      addNarration("The corridor to Level 2 stretches ahead, emergency lights dead. Your lantern cuts a small circle of gold in the black. Colonel Voss checks his watch out of habit.");
+      setTimeout(() => {
+        addNarration("\u201CThe air recycler has maybe four hours,\u201D Lin says, matter-of-fact. \u201CThe air is getting stale. We move now.\u201D", "dialogue");
+        addNarration("Petra whispers: \u201CDo not go gentle into that good night\u2026\u201D");
+        if (hasTrigger("claustrophobia")) {
+          addNarration("There\u2019s a maintenance shaft to the left. Darker, but it bypasses the main corridor.");
+        } else {
+          addNarration("There\u2019s a maintenance shaft to the left. Narrower, but it bypasses the main corridor.");
+        }
+        showChoices([
+          "Take the main corridor. Stay together, stay alert.",
+          "Use the maintenance shaft. Tight, but less exposed.",
+          "Split up\u2014half through each route, meet at the Level 2 junction.",
+          "Send Lin ahead to scout. She knows the layout."
+        ], resolveScene1);
+      }, 1200);
+    } else {
+      addNarration("The corridor to Level 2 stretches ahead, emergency lights dead. Your lantern cuts a small circle of gold in the black. Colonel Voss checks his watch out of habit.");
+      setTimeout(() => {
+        addNarration("\u201CThe air recycler has maybe four hours,\u201D Lin says, matter-of-fact. \u201CWe move or we suffocate.\u201D", "dialogue");
+        addNarration("Petra whispers: \u201CDo not go gentle into that good night\u2026\u201D");
+        if (hasTrigger("claustrophobia")) {
+          addNarration("There\u2019s a maintenance shaft to the left. Darker, but it bypasses the main corridor.");
+        } else {
+          addNarration("There\u2019s a maintenance shaft to the left. Narrower, but it bypasses the main corridor.");
+        }
+        showChoices([
+          "Take the main corridor. Stay together, stay alert.",
+          "Use the maintenance shaft. Tight, but less exposed.",
+          "Split up\u2014half through each route, meet at the Level 2 junction.",
+          "Send Lin ahead to scout. She knows the layout."
+        ], resolveScene1);
+      }, 1200);
+    }
   }
 }
 
@@ -973,11 +1338,11 @@ function resolveScene1(c) {
       if (success) {
         addNarration("Adrenaline carries you. You move fast, and for now, fast is enough.");
         state.flags.scene1 = "bold_success";
-        showContinue(() => scene2());
+        showContinue(() => nextScene());
       } else {
         addNarration("Too fast. Too loud. They hear you.");
         state.flags.scene1 = "bold_fail";
-        if (!loseCandle("Something crashes in the dark. A light shatters.", () => showContinue(() => scene2()))) {
+        if (!loseCandle("Something crashes in the dark. A light shatters.", () => showContinue(() => nextScene()))) {
           // callback handled by loseCandle
         }
       }
@@ -988,37 +1353,41 @@ function resolveScene1(c) {
       if (success) {
         addNarration("The plan works. For now.");
         state.flags.scene1 = "tactical_success";
-        showContinue(() => scene2());
+        showContinue(() => nextScene());
       } else {
         const npc = livingNpcs()[0];
         if (npc) addNarration(`${npc.name} stumbles. There\u2019s a sound. A wrong sound.`);
         state.flags.scene1 = "tactical_fail";
-        if (!loseCandle("In the confusion, a candle is knocked over and dies.", () => showContinue(() => scene2()))) {}
+        if (!loseCandle("In the confusion, a candle is knocked over and dies.", () => showContinue(() => nextScene()))) {}
       }
     });
   } else if (c === 2) {
     addNarration("The side path. The road less traveled. There might be a reason no one takes it.");
     attempt(descs[2], 1, 0, (success) => {
       if (success) {
-        addNarration("Tight. Claustrophobic. But it works.");
+        if (hasTrigger("claustrophobia")) {
+          addNarration("Dark. Oppressively dark. But it works.");
+        } else {
+          addNarration("Tight. Claustrophobic. But it works.");
+        }
         state.inventory.push("a rusted pipe");
         state.flags.scene1 = "alt_success";
-        showContinue(() => scene2());
+        showContinue(() => nextScene());
       } else {
         addNarration("You get turned around in the dark. Precious time lost.");
         state.flags.scene1 = "alt_fail";
-        if (!loseCandle("A candle gutters and dies in a draft from nowhere.", () => showContinue(() => scene2()))) {}
+        if (!loseCandle("A candle gutters and dies in a draft from nowhere.", () => showContinue(() => nextScene()))) {}
       }
     });
   } else {
     if (state.character.virtue === "cunning") {
       addNarration("Patience. Your sharp mind picks up on something others miss.");
       state.flags.scene1 = "cautious_insight";
-      showContinue(() => scene2());
+      showContinue(() => nextScene());
     } else {
       addNarration("You wait. And waiting costs.");
       state.flags.scene1 = "cautious";
-      if (!loseCandle("Time passes. A candle burns low and dies while you deliberate.", () => showContinue(() => scene2()))) {}
+      if (!loseCandle("Time passes. A candle burns low and dies while you deliberate.", () => showContinue(() => nextScene()))) {}
     }
   }
 }
@@ -1102,7 +1471,7 @@ function scene2_encounter() {
       attempt("Stay perfectly still and silent", 1, bonus, (success) => {
         if (success) {
           addNarration("It passes. Whatever it was, it didn\u2019t find you. This time.");
-          showContinue(() => scene3());
+          showContinue(() => nextScene());
         } else {
           addNarration("Someone whimpers. The breathing stops. Then moves toward the sound.");
           const npc2 = livingNpcs().length > 1 ? livingNpcs()[livingNpcs().length - 1] : null;
@@ -1111,7 +1480,7 @@ function scene2_encounter() {
             npc2.alive = false;
             updateStatus();
           }
-          if (!loseCandle("In the chaos, a candle is crushed underfoot.", () => showContinue(() => scene3()))) {}
+          if (!loseCandle("In the chaos, a candle is crushed underfoot.", () => showContinue(() => nextScene()))) {}
         }
       });
     } else if (c === 1) {
@@ -1119,11 +1488,15 @@ function scene2_encounter() {
       attempt("Press forward through the presence", 2, 0, (success) => {
         if (success) {
           addNarration("It recoils. The light hurts it. You buy passage with flame.");
-          showContinue(() => scene3());
+          showContinue(() => nextScene());
         } else {
-          addNarration("The light flickers\u2014and in the flicker, you see something you wish you hadn\u2019t. A shape. Too many limbs. Too many mouths.");
+          narrateFiltered(
+            "The light flickers\u2014and in the flicker, you see something you wish you hadn\u2019t. A shape. Too many limbs. Too many mouths.",
+            "body_horror",
+            "The light flickers\u2014and in the flicker, you see something you wish you hadn\u2019t. A shape in the dark. Wrong. Unnatural."
+          );
           if (!loseCandle("The light dims. A candle surrenders.", () => {
-            if (!loseCandle("And then another.", () => showContinue(() => scene3()))) {}
+            if (!loseCandle("And then another.", () => showContinue(() => nextScene()))) {}
           })) {}
         }
       });
@@ -1132,10 +1505,10 @@ function scene2_encounter() {
       attempt("Misdirect the creature with sound", 1, 0, (success) => {
         if (success) {
           addNarration("It works. You hear it move away, following the noise.");
-          showContinue(() => scene3());
+          showContinue(() => nextScene());
         } else {
           addNarration("The sound draws more of Them, not fewer. Wrong call.");
-          if (!loseCandle("The temperature drops. A flame dies.", () => showContinue(() => scene3()))) {}
+          if (!loseCandle("The temperature drops. A flame dies.", () => showContinue(() => nextScene()))) {}
         }
       });
     }
@@ -1162,6 +1535,12 @@ function scene3() {
   }
 
   setTimeout(() => {
+    // In short mode, skip the vice moment and go straight to radio
+    if (gameSettings.length === "short") {
+      scene3_radio();
+      return;
+    }
+
     addNarration(`Your vice weighs on you. The ${state.character.vice} is close to the surface.`);
 
     showChoices([
@@ -1214,21 +1593,21 @@ function scene3_radio() {
       addNarration("Static. Then: \u201C\u2026below\u2026 we are below\u2026 don\u2019t trust the\u2026\u201D", "dialogue");
       addNarration("The voice becomes a sound no human throat should make. Then silence.");
       state.flags.radio_contact = true;
-      if (!loseCandle("A candle near the radio sputters and dies as if blown out by the sound.", () => showContinue(() => scene4()))) {}
+      if (!loseCandle("A candle near the radio sputters and dies as if blown out by the sound.", () => showContinue(() => nextScene()))) {}
     } else if (c === 1) {
       addNarration("You press your ear close. Between the static, you catch fragments.");
       addNarration("\u201C\u2026the dark is not empty\u2026 They are not hunting, They are herding\u2026 toward the\u2026\u201D", "dialogue");
       addNarration("The signal dies. But you learned something terrible.");
       state.flags.herding_knowledge = true;
-      showContinue(() => scene4());
+      showContinue(() => nextScene());
     } else if (c === 2) {
       addNarration("You turn away. In the dark, trust is a luxury you can\u2019t afford.");
-      showContinue(() => scene4());
+      showContinue(() => nextScene());
     } else {
       addNarration("The radio breaks under your hands. The group stares at you.");
       addNarration("Was that wisdom or paranoia? Even you\u2019re not sure.");
       livingNpcs().forEach(n => n.trust -= 1);
-      showContinue(() => scene4());
+      showContinue(() => nextScene());
     }
   });
 }
@@ -1274,13 +1653,13 @@ function scene4_content() {
             addNarration(`\u201CI\u2019m sorry. I\u2019m so sorry.\u201D`, "dialogue");
             betrayer.trust += 2;
             updateStatus();
-            showContinue(() => scene5());
+            showContinue(() => nextScene());
           } else {
             addNarration(`${betrayer.name} turns and runs into the dark with your light.`);
             addNarration("You hear footsteps. Then you hear them stop. Then you hear screaming.");
             betrayer.alive = false;
             updateStatus();
-            if (!loseCandle("The stolen lantern goes dark somewhere in the distance.", () => showContinue(() => scene5()))) {}
+            if (!loseCandle("The stolen lantern goes dark somewhere in the distance.", () => showContinue(() => nextScene()))) {}
           }
         });
       } else if (c === 1) {
@@ -1288,7 +1667,7 @@ function scene4_content() {
         betrayer.alive = false;
         addNarration("You never hear the scream. That might be worse.");
         updateStatus();
-        if (!loseCandle("One less light in the world.", () => showContinue(() => scene5()))) {}
+        if (!loseCandle("One less light in the world.", () => showContinue(() => nextScene()))) {}
       } else if (c === 2) {
         addNarration("Violence. The last resort that comes too easily in the dark.");
         const bonus = state.character.background === "soldier" ? 1 : 0;
@@ -1297,13 +1676,13 @@ function scene4_content() {
             addNarration("You get the lantern back. But the look in their eyes\u2026 they\u2019ll never forgive you.");
             betrayer.trust = -2;
             updateStatus();
-            showContinue(() => scene5());
+            showContinue(() => nextScene());
           } else {
             addNarration("They\u2019re stronger than you expected. Desperate people are.");
             addNarration(`In the struggle, ${betrayer.name} pushes past you and runs.`);
             betrayer.alive = false;
             updateStatus();
-            if (!loseCandle("A flame is lost in the scuffle.", () => showContinue(() => scene5()))) {}
+            if (!loseCandle("A flame is lost in the scuffle.", () => showContinue(() => nextScene()))) {}
           }
         });
       } else {
@@ -1317,12 +1696,12 @@ function scene4_content() {
             betrayer.trust += 3;
             state.flags.redeemed = betrayer.name;
             updateStatus();
-            showContinue(() => scene5());
+            showContinue(() => nextScene());
           } else {
             addNarration("The fear is bigger than the person. They run.");
             betrayer.alive = false;
             updateStatus();
-            if (!loseCandle("Another flame consumed by the dark.", () => showContinue(() => scene5()))) {}
+            if (!loseCandle("Another flame consumed by the dark.", () => showContinue(() => nextScene()))) {}
           }
         });
       }
@@ -1331,7 +1710,7 @@ function scene4_content() {
     addNarration("It\u2019s just you now. The others are gone\u2014dead, or fled into the dark. Same thing, probably.");
     addNarration("Alone, the dark feels different. More honest.");
     addNarration("You hear your own breathing. You hear your own heartbeat. And behind both, something else. Listening.");
-    showContinue(() => scene5());
+    showContinue(() => nextScene());
   }
 }
 
@@ -1353,7 +1732,11 @@ function scene5_content() {
     addNarration("You can see the ground floor lobby through a cracked fire door. Beyond the shattered glass, the street. Twelve blocks to the harbor. But the lobby is not empty.");
     addNarration("They are there. Three of Them. Standing in the dark like monuments. They don\u2019t move. They don\u2019t need to. They\u2019re between you and the door.");
   } else if (state.scenarioKey === "the_woods") {
-    addNarration("The truck. Right there. But the trees have gotten closer somehow. The clearing has shrunk. And between you and the truck, the ground is covered in something pale. Bones. Animal bones. Hundreds of them. Arranged in a circle.");
+    narrateFiltered(
+      "The truck. Right there. But the trees have gotten closer somehow. The clearing has shrunk. And between you and the truck, the ground is covered in something pale. Bones. Animal bones. Hundreds of them. Arranged in a circle.",
+      "animal_harm",
+      "The truck. Right there. But the trees have gotten closer somehow. The clearing has shrunk. And between you and the truck, the ground is covered in something pale. Bones cover the ground. Hundreds of them. Arranged in a circle."
+    );
   } else {
     addNarration("The stairs to Level 1. The last stretch. But the door is welded shut\u2014from the outside. Someone sealed this level on purpose. Lin touches the weld marks. \u201CThese are old,\u201D she whispers. \u201CDecades old.\u201D");
   }
@@ -1384,11 +1767,11 @@ function scene5_content() {
         if (success) {
           addNarration("There\u2014a gap. A crack. A forgotten door. You squeeze through.");
           state.flags.alternate_exit = true;
-          showContinue(() => scene6());
+          showContinue(() => nextScene());
         } else {
           addNarration("Dead end. Dead end. Dead end. The building is a maze with no exit.");
           if (!loseCandle("Panic eats light.", () => {
-            if (!loseCandle("Despair eats more.", () => showContinue(() => scene6()))) {}
+            if (!loseCandle("Despair eats more.", () => showContinue(() => nextScene()))) {}
           })) {}
         }
       });
@@ -1402,7 +1785,7 @@ function scene5_content() {
       attempt("Break through by force of will", 2, bonus, (success) => {
         if (success) {
           addNarration("You crash through like a wave. Behind you, the dark collapses into the space you just left. But you\u2019re through.");
-          showContinue(() => scene6());
+          showContinue(() => nextScene());
         } else {
           addNarration("They stop you. Not with force. With presence. The dark becomes a wall.");
           if (living.length > 0) {
@@ -1412,21 +1795,26 @@ function scene5_content() {
             addNarration("Their sacrifice buys you a heartbeat. You use it.");
             updateStatus();
           }
-          if (!loseCandle("Light is consumed in the struggle.", () => showContinue(() => scene6()))) {}
+          if (!loseCandle("Light is consumed in the struggle.", () => showContinue(() => nextScene()))) {}
         }
       });
     } else {
       addNarration("Sacrifice. The currency of the dark.");
       const sacrificeOpts = ["Hurl your lantern as a burning distraction"];
       if (living.length > 0) sacrificeOpts.push(`Ask ${living[0].name} to draw Them off`);
-      sacrificeOpts.push("Your own blood\u2014They are drawn to it");
+
+      if (hasTrigger("gore") || hasTrigger("self_harm")) {
+        sacrificeOpts.push("Your scent\u2014They are drawn to it");
+      } else {
+        sacrificeOpts.push("Your own blood\u2014They are drawn to it");
+      }
 
       showChoices(sacrificeOpts, (s) => {
         if (s === 0) {
           addNarration("You hurl the lantern. It arcs, flame trailing, and crashes in the far corner. They turn. All of Them. Drawn to the dying light like moths.");
           if (!loseCandle("The lantern shatters. The fire dies.", () => {
             addNarration("But you\u2019re past them before the light fades.");
-            showContinue(() => scene6());
+            showContinue(() => nextScene());
           })) {}
         } else if (s === 1 && living.length > 0) {
           const helper = living[0];
@@ -1438,14 +1826,19 @@ function scene5_content() {
           }
           helper.alive = false;
           updateStatus();
-          if (!loseCandle("Another light goes out. This one had a name.", () => showContinue(() => scene6()))) {}
+          if (!loseCandle("Another light goes out. This one had a name.", () => showContinue(() => nextScene()))) {}
         } else {
-          addNarration("You drag something sharp across your palm. The blood is warm. You can feel Them react. Interest. Hunger.");
-          addNarration("You fling your hand, spattering drops into the dark. They descend on the blood. You move.");
+          if (hasTrigger("gore") || hasTrigger("self_harm")) {
+            addNarration("You leave a trail. Something personal. Something that carries your scent. You can feel Them react. Interest. Hunger.");
+            addNarration("They descend on the trail. You move.");
+          } else {
+            addNarration("You drag something sharp across your palm. The blood is warm. You can feel Them react. Interest. Hunger.");
+            addNarration("You fling your hand, spattering drops into the dark. They descend on the blood. You move.");
+          }
           state.dicePool = Math.max(1, state.dicePool - 1);
           addNarration("Dice pool reduced. You\u2019re weakening.", "system");
           updateStatus();
-          showContinue(() => scene6());
+          showContinue(() => nextScene());
         }
       });
     }
@@ -1459,9 +1852,11 @@ function scene6() {
   addSceneTitle("SCENE VI \u2014 THE RECKONING");
   addDivider();
 
-  // Burn down to 3 candles
+  const burnTarget = getScene6BurnTarget();
+
+  // Burn down to target candles
   function burnDown() {
-    if (state.candles > 3) {
+    if (state.candles > burnTarget) {
       if (!loseCandle("The flames are dying. One by one. Faster now.", () => burnDown())) {}
     } else {
       scene6_content();
@@ -1621,6 +2016,9 @@ function theEnd() {
               npcs: [], inventory: [], flags: {}, dicePool: 6, hopeDice: 2,
               scene: 0, darkened: false, pendingReroll: null
             };
+            gameSettings = { length: "medium", triggers: [] };
+            sceneSequence = [];
+            currentSceneIdx = 0;
             document.getElementById('candle-bar').style.display = 'flex';
             document.body.style.setProperty('--flame-glow', '#ff6a0055');
             startGame();

@@ -262,11 +262,46 @@
 
   .error-msg { color: var(--blood); text-align: center; padding: 10px; font-style: italic; }
 
+  /* Consensus failed message */
+  .consensus-msg {
+    text-align: center; padding: 16px; margin: 12px 0;
+    background: #1a100a; border: 1px solid var(--blood);
+    border-radius: 6px; font-family: 'Cinzel', serif;
+    color: var(--bone); letter-spacing: 1px;
+    box-shadow: 0 0 15px #8b000022;
+  }
+  .consensus-msg .tally-line {
+    color: var(--text-dim); font-family: 'Crimson Text', Georgia, serif;
+    font-size: 0.95em; margin-top: 6px; letter-spacing: 0;
+  }
+  .consensus-msg .round-info {
+    color: var(--flame); font-size: 0.9em; margin-top: 8px;
+  }
+
+  /* Checkboxes / Triggers */
+  .trigger-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+  .trigger-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #0e0d0b; border: 1px solid #2a2018; border-radius: 4px; cursor: pointer; transition: all 0.3s; }
+  .trigger-item:hover { border-color: #3a3020; }
+  .trigger-item.active { border-color: var(--flame); background: #1a150d; }
+  .trigger-item input { display: none; }
+  .trigger-check { width: 16px; height: 16px; border: 1px solid #3a3020; border-radius: 3px; display: flex; align-items: center; justify-content: center; transition: all 0.3s; flex-shrink: 0; }
+  .trigger-item.active .trigger-check { background: var(--flame); border-color: var(--flame); }
+  .trigger-item.active .trigger-check::after { content: '\2713'; color: var(--void); font-size: 11px; font-weight: bold; }
+  .trigger-label { font-size: 0.9em; color: var(--text-dim); line-height: 1.3; }
+  .trigger-item.active .trigger-label { color: var(--text); }
+
+  /* Settings section */
+  .settings-section { margin: 24px 0; }
+  .settings-section > label { font-size: 1.1em; margin-bottom: 4px; }
+  .settings-subtitle { color: var(--text-dim); font-size: 0.9em; font-style: italic; margin-bottom: 12px; display: block; }
+  .settings-readonly { padding: 12px 16px; background: #0e0d0b; border: 1px solid #2a2018; border-radius: 4px; margin: 8px 0; color: var(--text-dim); font-size: 0.95em; }
+
   @media (max-width: 600px) {
     #app { padding: 20px 16px; }
     .title-area h1 { font-size: 2em; letter-spacing: 6px; }
     .choice-btn { padding: 14px 16px; font-size: 1em; }
     .room-code { font-size: 1.5em; }
+    .trigger-grid { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -313,16 +348,52 @@
     </div>
     <div id="lobby-players" class="player-list"></div>
     <div class="divider">&bull; &bull; &bull;</div>
+
+    <!-- Host: scenario select + settings -->
     <div id="scenario-select" style="display:none">
       <div style="text-align:center;margin-bottom:16px">
         <label>Choose a Scenario</label>
       </div>
       <div class="scenario-cards" id="scenario-cards"></div>
+
+      <!-- Game Settings (host) -->
+      <div id="host-settings">
+        <div class="divider">&bull; &bull; &bull;</div>
+
+        <!-- Decision Mode -->
+        <div class="settings-section">
+          <label>Decision Mode</label>
+          <div class="scenario-cards" id="decision-mode-cards"></div>
+        </div>
+
+        <!-- Game Length -->
+        <div class="settings-section">
+          <label>Game Length</label>
+          <div class="scenario-cards" id="game-length-cards"></div>
+        </div>
+
+        <!-- Lines and Veils -->
+        <div class="settings-section">
+          <label>LINES AND VEILS</label>
+          <span class="settings-subtitle">Select content to exclude from the story. No explanation needed.</span>
+          <div class="trigger-grid" id="trigger-grid"></div>
+        </div>
+      </div>
+
       <div style="text-align:center;margin-top:20px">
         <button class="action-btn" id="start-btn" onclick="startGame()" disabled>BEGIN THE DARK</button>
       </div>
     </div>
+
+    <!-- Non-host: waiting + read-only settings -->
     <div id="lobby-waiting" class="waiting-msg">Waiting for the host to choose a scenario...</div>
+    <div id="guest-settings" style="display:none">
+      <div class="divider">&bull; &bull; &bull;</div>
+      <div class="settings-section">
+        <label>Game Settings</label>
+        <div id="guest-settings-readonly" class="settings-readonly"></div>
+      </div>
+    </div>
   </div>
 
   <div id="screen-character" class="screen" style="display:none">
@@ -374,6 +445,46 @@ let roomCode = null;
 let currentChoiceId = null;
 let hasVoted = false;
 let candles = 10;
+let currentTurnPlayer = null;
+
+// Trigger list from server (fallback hardcoded)
+let TRIGGER_LIST = [
+  { key: "sexual_assault", label: "Sexual assault / sexual violence" },
+  { key: "child_harm", label: "Harm to children" },
+  { key: "animal_harm", label: "Harm to animals" },
+  { key: "torture", label: "Torture / prolonged suffering" },
+  { key: "sexual_content", label: "Sexual content" },
+  { key: "body_horror", label: "Body horror / grotesque descriptions" },
+  { key: "self_harm", label: "Suicide / self-harm" },
+  { key: "gore", label: "Graphic violence / gore" },
+  { key: "substance_abuse", label: "Drug / alcohol abuse" },
+  { key: "claustrophobia", label: "Enclosed spaces / being trapped" },
+  { key: "suffocation", label: "Drowning / suffocation" },
+  { key: "religious_trauma", label: "Religious / spiritual horror" },
+  { key: "cannibalism", label: "Cannibalism" },
+  { key: "mind_control", label: "Mind control / loss of autonomy" }
+];
+
+// Game settings (host manages, guests read)
+let gameSettings = {
+  decisionMode: 'majority',
+  gameLength: 'medium',
+  triggers: []
+};
+
+// Decision mode options
+const DECISION_MODES = [
+  { id: 'majority', label: 'Majority', desc: 'The group votes. Most popular choice wins.' },
+  { id: 'consensus', label: 'Consensus', desc: 'Everyone must agree. If not, you discuss and vote again.' },
+  { id: 'turns', label: 'Turns', desc: 'Players take turns making decisions for the group.' }
+];
+
+// Game length options
+const GAME_LENGTHS = [
+  { id: 'short', label: 'Short', desc: '3 scenes. Quick and brutal. ~20 minutes.' },
+  { id: 'medium', label: 'Medium', desc: '5 scenes. The full descent. ~40 minutes.' },
+  { id: 'long', label: 'Long', desc: '6 scenes. Every moment matters. ~60 minutes.' }
+];
 
 // BACKGROUNDS / VIRTUES / VICES
 const BACKGROUNDS = [
@@ -444,7 +555,111 @@ function joinRoom() {
 document.getElementById('room-code-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
 document.getElementById('player-name')?.addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
 
+// --- Settings Helpers ---
+function emitSettings() {
+  socket.emit('update_settings', {
+    decisionMode: gameSettings.decisionMode,
+    gameLength: gameSettings.gameLength,
+    triggers: gameSettings.triggers
+  });
+}
+
+function renderHostSettings() {
+  // Decision Mode cards
+  const dmContainer = document.getElementById('decision-mode-cards');
+  dmContainer.innerHTML = '';
+  DECISION_MODES.forEach(mode => {
+    const card = document.createElement('div');
+    card.className = `scenario-card ${gameSettings.decisionMode === mode.id ? 'selected' : ''}`;
+    card.innerHTML = `<h3>${mode.label}</h3><p>${mode.desc}</p>`;
+    card.onclick = () => {
+      gameSettings.decisionMode = mode.id;
+      dmContainer.querySelectorAll('.scenario-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      emitSettings();
+    };
+    dmContainer.appendChild(card);
+  });
+
+  // Game Length cards
+  const glContainer = document.getElementById('game-length-cards');
+  glContainer.innerHTML = '';
+  GAME_LENGTHS.forEach(len => {
+    const card = document.createElement('div');
+    card.className = `scenario-card ${gameSettings.gameLength === len.id ? 'selected' : ''}`;
+    card.innerHTML = `<h3>${len.label}</h3><p>${len.desc}</p>`;
+    card.onclick = () => {
+      gameSettings.gameLength = len.id;
+      glContainer.querySelectorAll('.scenario-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      emitSettings();
+    };
+    glContainer.appendChild(card);
+  });
+
+  // Trigger checkboxes
+  renderTriggerGrid();
+}
+
+function renderTriggerGrid() {
+  const grid = document.getElementById('trigger-grid');
+  grid.innerHTML = '';
+  TRIGGER_LIST.forEach(trigger => {
+    const item = document.createElement('label');
+    const isActive = gameSettings.triggers.includes(trigger.key);
+    item.className = `trigger-item ${isActive ? 'active' : ''}`;
+    item.innerHTML = `
+      <input type="checkbox" value="${trigger.key}" ${isActive ? 'checked' : ''}>
+      <span class="trigger-check"></span>
+      <span class="trigger-label">${esc(trigger.label)}</span>
+    `;
+    item.addEventListener('click', (e) => {
+      e.preventDefault();
+      const idx = gameSettings.triggers.indexOf(trigger.key);
+      if (idx >= 0) {
+        gameSettings.triggers.splice(idx, 1);
+        item.classList.remove('active');
+        item.querySelector('input').checked = false;
+      } else {
+        gameSettings.triggers.push(trigger.key);
+        item.classList.add('active');
+        item.querySelector('input').checked = true;
+      }
+      emitSettings();
+    });
+    grid.appendChild(item);
+  });
+}
+
+function renderGuestSettings(data) {
+  const settings = data.state.settings;
+  if (!settings) {
+    document.getElementById('guest-settings').style.display = 'none';
+    return;
+  }
+  document.getElementById('guest-settings').style.display = 'block';
+
+  const modeLabel = DECISION_MODES.find(m => m.id === settings.decisionMode)?.label || settings.decisionMode;
+  const lengthLabel = GAME_LENGTHS.find(l => l.id === settings.gameLength)?.label || settings.gameLength;
+
+  let triggersText = '';
+  if (settings.triggers && settings.triggers.length > 0) {
+    const triggerLabels = settings.triggers.map(key => {
+      const t = TRIGGER_LIST.find(tl => tl.key === key);
+      return t ? t.label : key;
+    });
+    triggersText = `<div style="margin-top:8px;color:var(--text-dim);font-size:0.9em;"><strong style="color:var(--bone);">Lines &amp; Veils:</strong> ${triggerLabels.map(l => esc(l)).join(', ')}</div>`;
+  }
+
+  document.getElementById('guest-settings-readonly').innerHTML =
+    `<div><strong style="color:var(--bone);">Decision Mode:</strong> ${esc(modeLabel)}</div>` +
+    `<div style="margin-top:4px;"><strong style="color:var(--bone);">Length:</strong> ${esc(lengthLabel)}</div>` +
+    triggersText;
+}
+
 // --- Lobby ---
+let hostSettingsRendered = false;
+
 function renderLobby(data) {
   document.getElementById('lobby-room-code').textContent = data.code;
   const list = document.getElementById('lobby-players');
@@ -459,14 +674,20 @@ function renderLobby(data) {
     list.appendChild(card);
   });
 
-  // Scenario select (host only)
+  // Scenario select + settings (host only)
   if (isHost) {
     document.getElementById('scenario-select').style.display = 'block';
     document.getElementById('lobby-waiting').style.display = 'none';
+    document.getElementById('guest-settings').style.display = 'none';
     renderScenarioCards();
+    if (!hostSettingsRendered) {
+      renderHostSettings();
+      hostSettingsRendered = true;
+    }
   } else {
     document.getElementById('scenario-select').style.display = 'none';
     document.getElementById('lobby-waiting').style.display = data.state.scenarioKey ? 'none' : 'block';
+    renderGuestSettings(data);
   }
 }
 
@@ -562,18 +783,20 @@ function addNarration(text, cls = '') {
   div.scrollIntoView({ behavior: 'smooth', block: 'end' });
 }
 
-function showVoteChoices(options, isTurn, turnPlayerName) {
+function showVoteChoices(options, mode, turnPlayerName, turnPlayerId) {
   const panel = document.getElementById('choices-panel');
   panel.innerHTML = '';
 
-  if (isTurn && turnPlayerName) {
+  // Turns mode: spotlight banner
+  if (mode === 'turns' && turnPlayerName) {
     const banner = document.createElement('div');
     banner.className = 'spotlight-banner';
-    banner.textContent = `${turnPlayerName}\u2019s moment`;
+    banner.textContent = `${turnPlayerName}\u2019s turn to decide`;
     panel.appendChild(banner);
   }
 
-  const canVote = !isTurn || (isTurn && socket.id === currentTurnPlayer);
+  const isTurnMode = mode === 'turns';
+  const canVote = !isTurnMode || (isTurnMode && socket.id === turnPlayerId);
 
   options.forEach((opt, i) => {
     const btn = document.createElement('button');
@@ -601,6 +824,30 @@ function showVoteChoices(options, isTurn, turnPlayerName) {
     panel.appendChild(msg);
   }
 
+  panel.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+
+function showConsensusFailure(data) {
+  const panel = document.getElementById('choices-panel');
+  panel.innerHTML = '';
+
+  const msgDiv = document.createElement('div');
+  msgDiv.className = 'consensus-msg';
+
+  // Build tally text
+  let tallyLines = '';
+  if (data.tally) {
+    const entries = Object.entries(data.tally);
+    const parts = entries.map(([option, count]) => `${count} voted ${option}`);
+    tallyLines = `<div class="tally-line">No consensus \u2014 ${parts.join(', ')}. Discuss and vote again.</div>`;
+  } else {
+    tallyLines = `<div class="tally-line">No consensus reached. Discuss and vote again.</div>`;
+  }
+
+  msgDiv.innerHTML = tallyLines +
+    `<div class="round-info">Round ${data.round}/${data.maxRounds}</div>`;
+
+  panel.appendChild(msgDiv);
   panel.scrollIntoView({ behavior: 'smooth', block: 'end' });
 }
 
@@ -644,8 +891,6 @@ function showCandleLost(data) {
   setTimeout(() => { overlay.remove(); text.remove(); }, 2200);
 }
 
-let currentTurnPlayer = null;
-
 function esc(s) {
   const d = document.createElement('div');
   d.textContent = s;
@@ -655,20 +900,34 @@ function esc(s) {
 // --- Socket Events ---
 socket.on('connect', () => { myId = socket.id; });
 
-socket.on('room_created', ({ code }) => {
-  roomCode = code;
+socket.on('room_created', (data) => {
+  roomCode = data.code;
   isHost = true;
+  if (data.triggerList) {
+    TRIGGER_LIST = data.triggerList;
+  }
+  hostSettingsRendered = false;
   showScreen('lobby');
 });
 
-socket.on('room_joined', ({ code }) => {
-  roomCode = code;
+socket.on('room_joined', (data) => {
+  roomCode = data.code;
+  if (data.triggerList) {
+    TRIGGER_LIST = data.triggerList;
+  }
   showScreen('lobby');
 });
 
 socket.on('error_msg', ({ message }) => { showError(message); });
 
 socket.on('room_state', (data) => {
+  // Sync settings from server state if available
+  if (data.state.settings) {
+    if (!isHost) {
+      gameSettings = { ...data.state.settings };
+    }
+  }
+
   if (data.state.phase === 'lobby') {
     renderLobby(data);
   }
@@ -713,12 +972,16 @@ socket.on('narration', ({ text, cls }) => {
   addNarration(text, cls);
 });
 
-socket.on('vote_start', ({ choiceId, prompt, options }) => {
+socket.on('vote_start', (data) => {
+  const { choiceId, prompt, options, mode, turnPlayerName, turnPlayerId } = data;
   currentChoiceId = choiceId;
   hasVoted = false;
-  currentTurnPlayer = null;
+  currentTurnPlayer = turnPlayerId || null;
+
   addNarration(prompt);
-  showVoteChoices(options, false, null);
+
+  const voteMode = mode || 'majority';
+  showVoteChoices(options, voteMode, turnPlayerName || null, turnPlayerId || null);
 });
 
 socket.on('turn_choice', ({ choiceId, playerId, playerName, prompt, options }) => {
@@ -726,7 +989,12 @@ socket.on('turn_choice', ({ choiceId, playerId, playerName, prompt, options }) =
   hasVoted = false;
   currentTurnPlayer = playerId;
   addNarration(prompt);
-  showVoteChoices(options, true, playerName);
+  showVoteChoices(options, 'turns', playerName, playerId);
+});
+
+socket.on('consensus_failed', (data) => {
+  hasVoted = false;
+  showConsensusFailure(data);
 });
 
 socket.on('vote_update', ({ count, total }) => {

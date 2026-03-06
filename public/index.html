@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ten Candles - Multiplayer</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Crimson+Text:ital,wght@0,400;0,600;1,400&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --flame: #e8a824;
+    --flame-glow: #ff6a0055;
+    --blood: #8b0000;
+    --bone: #d4c5a9;
+    --ash: #2a2a2a;
+    --void: #0a0a0a;
+    --smoke: #1a1a1a;
+    --text: #c8b89a;
+    --text-dim: #6a6050;
+    --text-bright: #e8d8b8;
+  }
+
+  body {
+    background: var(--void);
+    color: var(--text);
+    font-family: 'Crimson Text', Georgia, serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 80%, var(--flame-glow), transparent 60%);
+    pointer-events: none;
+    z-index: 0;
+    animation: ambientFlicker 4s ease-in-out infinite alternate;
+  }
+
+  @keyframes ambientFlicker {
+    0% { opacity: 0.3; } 25% { opacity: 0.35; } 50% { opacity: 0.25; }
+    75% { opacity: 0.4; } 100% { opacity: 0.3; }
+  }
+
+  #app {
+    position: relative;
+    z-index: 1;
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 40px 30px;
+    min-height: 100vh;
+  }
+
+  /* Candle Bar */
+  #candle-bar {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+    padding: 20px 0 30px;
+    position: sticky;
+    top: 0;
+    background: linear-gradient(to bottom, var(--void) 60%, transparent);
+    z-index: 10;
+  }
+
+  .candle-icon { width: 20px; height: 50px; display: flex; flex-direction: column; align-items: center; transition: all 1s; }
+
+  .candle-flame {
+    width: 10px; height: 16px;
+    background: radial-gradient(ellipse, #ffe066, #ff8c00, transparent);
+    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+    animation: flame 0.5s ease-in-out infinite alternate;
+    filter: blur(0.5px);
+    box-shadow: 0 0 8px #ff8c00, 0 0 20px #ff6a0066;
+  }
+  .candle-flame.out { background: transparent; box-shadow: none; animation: none; height: 4px; }
+
+  @keyframes flame {
+    0% { transform: scaleX(1) scaleY(1); }
+    50% { transform: scaleX(0.85) scaleY(1.1); }
+    100% { transform: scaleX(1.1) scaleY(0.9); }
+  }
+
+  .candle-body {
+    width: 8px; height: 30px;
+    background: linear-gradient(to bottom, #f5e6c8, #d4c090);
+    border-radius: 1px 1px 2px 2px;
+    transition: opacity 1s;
+  }
+  .candle-body.out { background: linear-gradient(to bottom, #555, #333); height: 14px; }
+
+  /* Title */
+  .title-area { text-align: center; padding: 40px 0; }
+  .title-area h1 {
+    font-family: 'Cinzel', serif; font-size: 3em; color: var(--bone);
+    letter-spacing: 12px; text-shadow: 0 0 30px var(--flame-glow), 0 2px 4px #00000088;
+    margin-bottom: 10px;
+  }
+  .title-area .subtitle { font-style: italic; color: var(--text-dim); font-size: 1.1em; }
+
+  /* Panels */
+  .scene-title {
+    font-family: 'Cinzel', serif; font-size: 1.5em; color: var(--bone);
+    letter-spacing: 4px; text-align: center; margin: 30px 0 20px;
+    text-shadow: 0 0 15px var(--flame-glow);
+  }
+
+  .narration {
+    font-size: 1.15em; line-height: 1.8; margin-bottom: 16px;
+    opacity: 0; transform: translateY(8px); animation: fadeInUp 0.8s ease forwards;
+  }
+  .narration.dialogue { color: var(--text-bright); padding-left: 20px; border-left: 2px solid var(--flame); font-style: italic; }
+  .narration.system { color: var(--flame); text-align: center; font-family: 'Cinzel', serif; font-size: 1em; letter-spacing: 2px; }
+  .narration.scene-title { font-family: 'Cinzel', serif; font-size: 1.5em; color: var(--bone); letter-spacing: 4px; text-align: center; text-shadow: 0 0 15px var(--flame-glow); }
+
+  @keyframes fadeInUp { to { opacity: 1; transform: translateY(0); } }
+
+  /* Buttons */
+  .choice-btn {
+    display: block; width: 100%; padding: 16px 24px; margin-bottom: 10px;
+    background: linear-gradient(135deg, #1a1510, #141210);
+    border: 1px solid #3a3020; color: var(--text);
+    font-family: 'Crimson Text', Georgia, serif; font-size: 1.1em;
+    text-align: left; cursor: pointer; border-radius: 4px;
+    transition: all 0.3s; line-height: 1.5;
+    opacity: 0; animation: fadeInUp 0.5s ease forwards;
+  }
+  .choice-btn:hover {
+    background: linear-gradient(135deg, #2a2015, #1e1a14);
+    border-color: var(--flame); color: var(--text-bright);
+    box-shadow: 0 0 15px #ff6a0022, inset 0 0 30px #ff6a0008;
+    transform: translateX(4px);
+  }
+  .choice-btn:disabled {
+    opacity: 0.4; cursor: default; transform: none !important;
+    border-color: #3a3020 !important; box-shadow: none !important;
+  }
+  .choice-btn.voted {
+    border-color: var(--flame); background: #2a1a08;
+    box-shadow: 0 0 12px #ff6a0022;
+  }
+  .choice-btn .choice-num { color: var(--flame); font-family: 'Cinzel', serif; margin-right: 10px; font-size: 0.9em; }
+
+  .submit-btn, .action-btn {
+    display: inline-block; padding: 12px 30px; margin-top: 12px;
+    background: linear-gradient(135deg, #2a1a0a, #1a1208);
+    border: 1px solid var(--flame); color: var(--flame);
+    font-family: 'Cinzel', serif; font-size: 1em; letter-spacing: 3px;
+    cursor: pointer; border-radius: 4px; transition: all 0.3s;
+  }
+  .submit-btn:hover, .action-btn:hover { background: linear-gradient(135deg, #3a2510, #2a1a0a); box-shadow: 0 0 20px #ff6a0033; color: var(--text-bright); }
+
+  /* Inputs */
+  .text-input {
+    width: 100%; padding: 12px 16px; background: #0e0d0b;
+    border: 1px solid #3a3020; color: var(--text-bright);
+    font-family: 'Crimson Text', Georgia, serif; font-size: 1.1em;
+    border-radius: 4px; outline: none; transition: border-color 0.3s;
+  }
+  .text-input:focus { border-color: var(--flame); box-shadow: 0 0 10px #ff6a0015; }
+  .text-input::placeholder { color: var(--text-dim); font-style: italic; }
+
+  label { display: block; font-family: 'Cinzel', serif; color: var(--bone); margin-bottom: 8px; letter-spacing: 2px; font-size: 0.95em; }
+
+  .input-group { margin: 16px 0; }
+
+  /* Dice */
+  .dice-roll { text-align: center; padding: 20px; margin: 16px 0; background: #0e0d0b; border: 1px solid #2a2018; border-radius: 6px; }
+  .dice-pool { display: flex; justify-content: center; gap: 10px; margin: 12px 0; flex-wrap: wrap; }
+  .die {
+    width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
+    font-family: 'Cinzel', serif; font-size: 1.3em; font-weight: 700; border-radius: 6px;
+    border: 2px solid #3a3020; background: #1a1510; color: var(--text-dim);
+    animation: dieRoll 0.6s ease-out forwards;
+  }
+  .die.success { border-color: var(--flame); color: var(--flame); background: #2a1a08; box-shadow: 0 0 12px #ff6a0033; }
+  @keyframes dieRoll { 0% { transform: rotateX(180deg) scale(0.5); opacity: 0; } 60% { transform: rotateX(-10deg) scale(1.1); } 100% { transform: rotateX(0) scale(1); opacity: 1; } }
+
+  .dice-result { font-family: 'Cinzel', serif; font-size: 1.1em; margin-top: 10px; letter-spacing: 2px; }
+  .dice-result.success { color: var(--flame); }
+  .dice-result.failure { color: var(--blood); }
+
+  /* Player list */
+  .player-list {
+    display: flex; flex-wrap: wrap; gap: 10px; margin: 20px 0;
+    justify-content: center;
+  }
+  .player-card {
+    padding: 10px 16px; background: #141210; border: 1px solid #2a2018;
+    border-radius: 6px; text-align: center; min-width: 120px;
+  }
+  .player-card.is-you { border-color: var(--flame); }
+  .player-card .player-name { font-family: 'Cinzel', serif; color: var(--bone); letter-spacing: 1px; }
+  .player-card .player-status { font-size: 0.85em; color: var(--text-dim); margin-top: 4px; }
+  .player-card .player-status.ready { color: var(--flame); }
+
+  /* Room code */
+  .room-code {
+    font-family: 'Cinzel', serif; font-size: 2em; letter-spacing: 8px;
+    color: var(--flame); text-align: center; margin: 20px 0;
+    text-shadow: 0 0 15px var(--flame-glow);
+  }
+
+  /* Vote indicator */
+  .vote-bar {
+    text-align: center; padding: 10px; margin: 10px 0;
+    font-family: 'Cinzel', serif; color: var(--text-dim); letter-spacing: 2px; font-size: 0.9em;
+  }
+  .vote-bar .vote-count { color: var(--flame); }
+
+  /* Divider */
+  .divider { text-align: center; margin: 30px 0; color: var(--text-dim); letter-spacing: 8px; font-size: 0.8em; }
+
+  /* Candle lost overlay */
+  .candle-lost-overlay {
+    position: fixed; inset: 0; background: radial-gradient(circle, transparent 30%, #000000dd 100%);
+    z-index: 100; pointer-events: none; animation: candleLost 2s ease forwards;
+  }
+  .candle-lost-text {
+    position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    font-family: 'Cinzel', serif; font-size: 1.8em; color: var(--flame);
+    letter-spacing: 4px; z-index: 101; pointer-events: none;
+    animation: candleLostText 2s ease forwards; text-shadow: 0 0 20px var(--flame-glow);
+    white-space: nowrap;
+  }
+  @keyframes candleLost { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+  @keyframes candleLostText { 0% { opacity: 0; } 20% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+
+  /* Status bar */
+  #status-bar {
+    display: none; justify-content: space-between; padding: 10px 0;
+    border-top: 1px solid #2a2018; margin-top: 20px; font-size: 0.9em;
+    color: var(--text-dim); font-family: 'Cinzel', serif; letter-spacing: 1px;
+  }
+
+  .spotlight-banner {
+    text-align: center; padding: 12px; margin: 10px 0;
+    background: #1a150d; border: 1px solid var(--flame);
+    border-radius: 6px; font-family: 'Cinzel', serif;
+    color: var(--flame); letter-spacing: 2px;
+    box-shadow: 0 0 20px #ff6a0015;
+  }
+
+  .waiting-msg {
+    text-align: center; padding: 20px; color: var(--text-dim);
+    font-style: italic; font-size: 1.1em;
+  }
+
+  /* Scenario cards */
+  .scenario-cards { display: flex; flex-direction: column; gap: 12px; margin: 20px 0; }
+  .scenario-card {
+    padding: 16px 20px; background: #141210; border: 1px solid #2a2018;
+    border-radius: 6px; cursor: pointer; transition: all 0.3s;
+  }
+  .scenario-card:hover { border-color: var(--flame); background: #1a150d; }
+  .scenario-card.selected { border-color: var(--flame); background: #2a1a08; box-shadow: 0 0 15px #ff6a0022; }
+  .scenario-card h3 { font-family: 'Cinzel', serif; color: var(--bone); letter-spacing: 2px; margin-bottom: 6px; }
+  .scenario-card p { color: var(--text-dim); font-size: 0.95em; line-height: 1.5; }
+
+  .error-msg { color: var(--blood); text-align: center; padding: 10px; font-style: italic; }
+
+  @media (max-width: 600px) {
+    #app { padding: 20px 16px; }
+    .title-area h1 { font-size: 2em; letter-spacing: 6px; }
+    .choice-btn { padding: 14px 16px; font-size: 1em; }
+    .room-code { font-size: 1.5em; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="candle-bar" style="display:none"></div>
+
+  <!-- SCREENS -->
+  <div id="screen-menu" class="screen">
+    <div class="title-area">
+      <h1>TEN CANDLES</h1>
+      <div class="subtitle">A Tragic Multiplayer Horror Experience</div>
+    </div>
+    <div class="divider">&bull; &bull; &bull;</div>
+    <div class="input-group">
+      <label>Your Name</label>
+      <input type="text" id="player-name" class="text-input" placeholder="Enter your name..." maxlength="30">
+    </div>
+    <div style="display:flex;gap:12px;margin-top:20px;justify-content:center;flex-wrap:wrap">
+      <button class="action-btn" onclick="createRoom()">CREATE GAME</button>
+      <button class="action-btn" onclick="showJoin()">JOIN GAME</button>
+    </div>
+    <div id="join-area" style="display:none;margin-top:20px">
+      <div class="input-group">
+        <label>Room Code</label>
+        <input type="text" id="room-code-input" class="text-input" placeholder="XXXXX" maxlength="5" style="text-transform:uppercase;text-align:center;letter-spacing:6px;font-family:'Cinzel',serif;font-size:1.3em">
+      </div>
+      <div style="text-align:center;margin-top:12px">
+        <button class="action-btn" onclick="joinRoom()">JOIN</button>
+      </div>
+    </div>
+    <div id="menu-error" class="error-msg" style="display:none"></div>
+    <div class="divider" style="margin-top:40px">&bull; &bull; &bull;</div>
+    <div style="text-align:center;margin-top:10px">
+      <a href="ten_candles.html" style="color:var(--text-dim);font-size:0.9em">Play Solo Instead</a>
+    </div>
+  </div>
+
+  <div id="screen-lobby" class="screen" style="display:none">
+    <div class="title-area">
+      <h1 style="font-size:2em">TEN CANDLES</h1>
+      <div class="subtitle">Share this code with your friends:</div>
+      <div class="room-code" id="lobby-room-code"></div>
+    </div>
+    <div id="lobby-players" class="player-list"></div>
+    <div class="divider">&bull; &bull; &bull;</div>
+    <div id="scenario-select" style="display:none">
+      <div style="text-align:center;margin-bottom:16px">
+        <label>Choose a Scenario</label>
+      </div>
+      <div class="scenario-cards" id="scenario-cards"></div>
+      <div style="text-align:center;margin-top:20px">
+        <button class="action-btn" id="start-btn" onclick="startGame()" disabled>BEGIN THE DARK</button>
+      </div>
+    </div>
+    <div id="lobby-waiting" class="waiting-msg">Waiting for the host to choose a scenario...</div>
+  </div>
+
+  <div id="screen-character" class="screen" style="display:none">
+    <div class="scene-title">WHO ARE YOU?</div>
+    <div class="divider">&bull; &bull; &bull;</div>
+    <div class="input-group">
+      <label>Character Name</label>
+      <input type="text" id="char-name" class="text-input" placeholder="Who were you before the dark?" maxlength="40">
+    </div>
+    <div class="input-group">
+      <label>Background</label>
+      <div id="bg-choices" class="scenario-cards"></div>
+    </div>
+    <div class="input-group">
+      <label>Virtue</label>
+      <div id="virtue-choices" class="scenario-cards"></div>
+    </div>
+    <div class="input-group">
+      <label>Vice</label>
+      <div id="vice-choices" class="scenario-cards"></div>
+    </div>
+    <div class="input-group">
+      <label>Moment of Truth</label>
+      <input type="text" id="char-moment" class="text-input" placeholder='"I will get the children to the shelter."' maxlength="120">
+    </div>
+    <div style="text-align:center;margin-top:20px">
+      <button class="action-btn" onclick="submitCharacter()">SEAL YOUR FATE</button>
+    </div>
+    <div id="char-waiting" style="display:none">
+      <div class="waiting-msg">Waiting for other players to create their characters...</div>
+      <div id="char-ready-list" class="player-list" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div id="screen-game" class="screen" style="display:none">
+    <div id="narrative-panel"></div>
+    <div id="choices-panel"></div>
+    <div id="status-bar"></div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+
+let myId = null;
+let isHost = false;
+let roomCode = null;
+let currentChoiceId = null;
+let hasVoted = false;
+let candles = 10;
+
+// BACKGROUNDS / VIRTUES / VICES
+const BACKGROUNDS = [
+  { id: "paramedic", label: "Paramedic", desc: "You kept people alive. Now you just try to keep yourself alive." },
+  { id: "teacher", label: "Teacher", desc: "You taught children about the world. That world is gone." },
+  { id: "mechanic", label: "Mechanic", desc: "You fix things. But some things can\u2019t be fixed." },
+  { id: "soldier", label: "Soldier", desc: "You were trained to fight. Nothing trained you for this." },
+  { id: "priest", label: "Priest", desc: "You had faith. It\u2019s harder to hold onto in the dark." }
+];
+const VIRTUES = [
+  { id: "hope", label: "Hope", desc: "You still believe tomorrow might come." },
+  { id: "compassion", label: "Compassion", desc: "You won\u2019t leave anyone behind." },
+  { id: "courage", label: "Courage", desc: "You face the dark head-on." },
+  { id: "cunning", label: "Cunning", desc: "You survive by being smarter than Them." },
+  { id: "loyalty", label: "Loyalty", desc: "The people beside you are everything." }
+];
+const VICES = [
+  { id: "fear", label: "Fear", desc: "It grips you. Sometimes you freeze." },
+  { id: "anger", label: "Anger", desc: "The rage burns. Sometimes it burns the wrong things." },
+  { id: "guilt", label: "Guilt", desc: "You carry the weight of those you couldn\u2019t save." },
+  { id: "despair", label: "Despair", desc: "A voice whispers that none of this matters." },
+  { id: "obsession", label: "Obsession", desc: "You fixate. You lose sight of what\u2019s around you." }
+];
+
+const SCENARIOS = {
+  the_hospital: { name: "The Last Ward", desc: "A hospital overrun. Twelve blocks to the harbor." },
+  the_woods: { name: "The Ranger Station", desc: "Deep woods. Three miles to the highway." },
+  the_bunker: { name: "The Underground", desc: "A bunker. Three levels to the surface." }
+};
+
+let selectedScenario = '';
+let selectedBg = '', selectedVirtue = '', selectedVice = '';
+
+// --- Screen Management ---
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
+  document.getElementById(`screen-${id}`).style.display = 'block';
+}
+
+// --- Menu ---
+function showJoin() {
+  document.getElementById('join-area').style.display = 'block';
+  document.getElementById('room-code-input').focus();
+}
+
+function showError(msg) {
+  const el = document.getElementById('menu-error');
+  el.textContent = msg;
+  el.style.display = 'block';
+  setTimeout(() => el.style.display = 'none', 4000);
+}
+
+function createRoom() {
+  const name = document.getElementById('player-name').value.trim();
+  if (!name) { showError('Enter your name first.'); return; }
+  socket.emit('create_room', { playerName: name });
+}
+
+function joinRoom() {
+  const name = document.getElementById('player-name').value.trim();
+  const code = document.getElementById('room-code-input').value.trim().toUpperCase();
+  if (!name) { showError('Enter your name first.'); return; }
+  if (!code || code.length < 5) { showError('Enter a valid room code.'); return; }
+  socket.emit('join_room', { code, playerName: name });
+}
+
+// Enter key on code input
+document.getElementById('room-code-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
+document.getElementById('player-name')?.addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+
+// --- Lobby ---
+function renderLobby(data) {
+  document.getElementById('lobby-room-code').textContent = data.code;
+  const list = document.getElementById('lobby-players');
+  list.innerHTML = '';
+  data.players.forEach(p => {
+    const card = document.createElement('div');
+    card.className = `player-card ${p.id === myId ? 'is-you' : ''}`;
+    card.innerHTML = `
+      <div class="player-name">${esc(p.name)}${p.isHost ? ' \u2660' : ''}</div>
+      <div class="player-status">${p.id === myId ? 'You' : (p.connected ? 'Connected' : 'Disconnected')}</div>
+    `;
+    list.appendChild(card);
+  });
+
+  // Scenario select (host only)
+  if (isHost) {
+    document.getElementById('scenario-select').style.display = 'block';
+    document.getElementById('lobby-waiting').style.display = 'none';
+    renderScenarioCards();
+  } else {
+    document.getElementById('scenario-select').style.display = 'none';
+    document.getElementById('lobby-waiting').style.display = data.state.scenarioKey ? 'none' : 'block';
+  }
+}
+
+function renderScenarioCards() {
+  const container = document.getElementById('scenario-cards');
+  if (container.children.length > 0) return; // already rendered
+  for (const [key, s] of Object.entries(SCENARIOS)) {
+    const card = document.createElement('div');
+    card.className = `scenario-card ${selectedScenario === key ? 'selected' : ''}`;
+    card.innerHTML = `<h3>${s.name}</h3><p>${s.desc}</p>`;
+    card.onclick = () => {
+      selectedScenario = key;
+      container.querySelectorAll('.scenario-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      socket.emit('select_scenario', { scenarioKey: key });
+      document.getElementById('start-btn').disabled = false;
+    };
+    container.appendChild(card);
+  }
+}
+
+function startGame() {
+  if (!selectedScenario) return;
+  socket.emit('start_character_creation');
+}
+
+// --- Character Creation ---
+function setupCharacterScreen() {
+  showScreen('character');
+  renderPickCards('bg-choices', BACKGROUNDS, v => selectedBg = v);
+  renderPickCards('virtue-choices', VIRTUES, v => selectedVirtue = v);
+  renderPickCards('vice-choices', VICES, v => selectedVice = v);
+}
+
+function renderPickCards(containerId, items, setter) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  items.forEach(item => {
+    const card = document.createElement('div');
+    card.className = 'scenario-card';
+    card.innerHTML = `<h3>${item.label}</h3><p>${item.desc}</p>`;
+    card.onclick = () => {
+      setter(item.id);
+      container.querySelectorAll('.scenario-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+    };
+    container.appendChild(card);
+  });
+}
+
+function submitCharacter() {
+  const name = document.getElementById('char-name').value.trim();
+  const moment = document.getElementById('char-moment').value.trim();
+  if (!name || !selectedBg || !selectedVirtue || !selectedVice) {
+    alert('Complete all fields before continuing.');
+    return;
+  }
+  socket.emit('submit_character', {
+    name,
+    background: selectedBg,
+    virtue: selectedVirtue,
+    vice: selectedVice,
+    moment: moment || 'I will not die without meaning.'
+  });
+  // Show waiting state
+  document.getElementById('char-waiting').style.display = 'block';
+}
+
+// --- Game Screen ---
+function renderCandles(count) {
+  candles = count;
+  const bar = document.getElementById('candle-bar');
+  bar.style.display = 'flex';
+  bar.innerHTML = '';
+  for (let i = 0; i < 10; i++) {
+    const lit = i < count;
+    const icon = document.createElement('div');
+    icon.className = 'candle-icon';
+    icon.innerHTML = `
+      <div class="candle-flame ${lit ? '' : 'out'}" style="animation-delay:${Math.random()*0.5}s"></div>
+      <div class="candle-body ${lit ? '' : 'out'}"></div>
+    `;
+    bar.appendChild(icon);
+  }
+}
+
+function addNarration(text, cls = '') {
+  const panel = document.getElementById('narrative-panel');
+  const div = document.createElement('div');
+  div.className = `narration ${cls}`;
+  div.textContent = text;
+  panel.appendChild(div);
+  div.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+
+function showVoteChoices(options, isTurn, turnPlayerName) {
+  const panel = document.getElementById('choices-panel');
+  panel.innerHTML = '';
+
+  if (isTurn && turnPlayerName) {
+    const banner = document.createElement('div');
+    banner.className = 'spotlight-banner';
+    banner.textContent = `${turnPlayerName}\u2019s moment`;
+    panel.appendChild(banner);
+  }
+
+  const canVote = !isTurn || (isTurn && socket.id === currentTurnPlayer);
+
+  options.forEach((opt, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.style.animationDelay = `${i * 0.1}s`;
+    btn.innerHTML = `<span class="choice-num">\u25C6</span> ${esc(opt)}`;
+    btn.disabled = !canVote;
+    btn.onclick = () => {
+      if (hasVoted) return;
+      hasVoted = true;
+      socket.emit('vote', { choiceId: currentChoiceId, choice: i });
+      panel.querySelectorAll('.choice-btn').forEach(b => {
+        b.disabled = true;
+        b.classList.remove('voted');
+      });
+      btn.classList.add('voted');
+    };
+    panel.appendChild(btn);
+  });
+
+  if (!canVote) {
+    const msg = document.createElement('div');
+    msg.className = 'waiting-msg';
+    msg.textContent = `Waiting for ${turnPlayerName} to decide...`;
+    panel.appendChild(msg);
+  }
+
+  panel.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+
+function showDiceRoll(data) {
+  const panel = document.getElementById('narrative-panel');
+  const rollDiv = document.createElement('div');
+  rollDiv.className = 'dice-roll';
+  rollDiv.innerHTML = `<div style="font-family:'Cinzel',serif;letter-spacing:2px;margin-bottom:8px;color:var(--bone);">Rolling ${data.pool}d6</div>`;
+
+  const poolDiv = document.createElement('div');
+  poolDiv.className = 'dice-pool';
+  data.results.forEach((val, i) => {
+    const die = document.createElement('div');
+    die.className = `die ${val === 6 ? 'success' : ''}`;
+    die.style.animationDelay = `${i * 0.1}s`;
+    die.textContent = val;
+    poolDiv.appendChild(die);
+  });
+  rollDiv.appendChild(poolDiv);
+
+  const resultDiv = document.createElement('div');
+  resultDiv.className = `dice-result ${data.successes >= data.difficulty ? 'success' : 'failure'}`;
+  resultDiv.textContent = data.successes >= data.difficulty
+    ? `${data.successes} success${data.successes !== 1 ? 'es' : ''} \u2014 You prevail.`
+    : `No successes \u2014 The darkness closes in.`;
+  rollDiv.appendChild(resultDiv);
+
+  panel.appendChild(rollDiv);
+  rollDiv.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+
+function showCandleLost(data) {
+  renderCandles(data.remaining);
+  const overlay = document.createElement('div');
+  overlay.className = 'candle-lost-overlay';
+  document.body.appendChild(overlay);
+  const text = document.createElement('div');
+  text.className = 'candle-lost-text';
+  text.textContent = data.reason;
+  document.body.appendChild(text);
+  setTimeout(() => { overlay.remove(); text.remove(); }, 2200);
+}
+
+let currentTurnPlayer = null;
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+// --- Socket Events ---
+socket.on('connect', () => { myId = socket.id; });
+
+socket.on('room_created', ({ code }) => {
+  roomCode = code;
+  isHost = true;
+  showScreen('lobby');
+});
+
+socket.on('room_joined', ({ code }) => {
+  roomCode = code;
+  showScreen('lobby');
+});
+
+socket.on('error_msg', ({ message }) => { showError(message); });
+
+socket.on('room_state', (data) => {
+  if (data.state.phase === 'lobby') {
+    renderLobby(data);
+  }
+  // Update character ready list
+  if (data.state.phase === 'character_creation') {
+    const list = document.getElementById('char-ready-list');
+    if (list) {
+      list.innerHTML = '';
+      data.players.forEach(p => {
+        const card = document.createElement('div');
+        card.className = `player-card ${p.id === myId ? 'is-you' : ''}`;
+        card.innerHTML = `
+          <div class="player-name">${esc(p.name)}</div>
+          <div class="player-status ${p.ready ? 'ready' : ''}">${p.ready ? 'Ready' : 'Creating...'}</div>
+        `;
+        list.appendChild(card);
+      });
+    }
+  }
+  // Update candles during game
+  if (data.state.phase === 'playing' || data.state.phase === 'ended') {
+    renderCandles(data.state.candles);
+  }
+});
+
+socket.on('player_joined', ({ name }) => {
+  // Toast notification could go here
+});
+
+socket.on('phase_change', ({ phase }) => {
+  if (phase === 'character_creation') {
+    setupCharacterScreen();
+  } else if (phase === 'playing') {
+    showScreen('game');
+    document.getElementById('candle-bar').style.display = 'flex';
+  }
+});
+
+socket.on('narration', ({ text, cls }) => {
+  showScreen('game');
+  document.getElementById('candle-bar').style.display = 'flex';
+  addNarration(text, cls);
+});
+
+socket.on('vote_start', ({ choiceId, prompt, options }) => {
+  currentChoiceId = choiceId;
+  hasVoted = false;
+  currentTurnPlayer = null;
+  addNarration(prompt);
+  showVoteChoices(options, false, null);
+});
+
+socket.on('turn_choice', ({ choiceId, playerId, playerName, prompt, options }) => {
+  currentChoiceId = choiceId;
+  hasVoted = false;
+  currentTurnPlayer = playerId;
+  addNarration(prompt);
+  showVoteChoices(options, true, playerName);
+});
+
+socket.on('vote_update', ({ count, total }) => {
+  // Could show a vote progress bar
+});
+
+socket.on('vote_result', ({ winner, label, tally }) => {
+  const panel = document.getElementById('choices-panel');
+  panel.innerHTML = '';
+  addNarration(`\u25B8 ${label}`, 'dialogue');
+});
+
+socket.on('dice_roll', (data) => { showDiceRoll(data); });
+
+socket.on('candle_lost', (data) => { showCandleLost(data); });
+
+socket.on('the_end_begins', () => {
+  document.body.style.setProperty('--flame-glow', '#00000000');
+  document.getElementById('choices-panel').innerHTML = '';
+});
+
+socket.on('game_over', () => {
+  const panel = document.getElementById('choices-panel');
+  panel.innerHTML = '';
+  const btn = document.createElement('button');
+  btn.className = 'action-btn';
+  btn.textContent = 'THE DARK REMEMBERS YOU';
+  btn.style.display = 'block';
+  btn.style.margin = '30px auto';
+  btn.onclick = () => { location.reload(); };
+  panel.appendChild(btn);
+});
+</script>
+</body>
+</html>

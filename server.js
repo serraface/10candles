@@ -1,0 +1,982 @@
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const path = require('path');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+app.use(express.static(path.join(__dirname, 'public')));
+
+// ===== ROOM STATE =====
+const rooms = new Map();
+
+function generateRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 5; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return rooms.has(code) ? generateRoomCode() : code;
+}
+
+function createRoom(hostId, hostName) {
+  const code = generateRoomCode();
+  const room = {
+    code,
+    hostId,
+    players: new Map(),
+    state: {
+      phase: 'lobby', // lobby, character_creation, playing, ended
+      candles: 10,
+      scenario: null,
+      scenarioKey: '',
+      npcs: [],
+      flags: {},
+      scene: 0,
+      darkened: false,
+      currentChoiceId: 0,
+      votes: new Map(),
+      voteOptions: [],
+      votePrompt: '',
+      activePlayerId: null, // for turn-based moments
+      narrativeLog: [],
+      dicePool: 6,
+    },
+    createdAt: Date.now(),
+  };
+  rooms.set(code, room);
+  return room;
+}
+
+function addPlayer(room, socketId, name) {
+  room.players.set(socketId, {
+    id: socketId,
+    name,
+    character: null,
+    ready: false,
+    connected: true,
+    hopeDice: 2,
+  });
+}
+
+function getPlayersArray(room) {
+  return Array.from(room.players.values()).map(p => ({
+    id: p.id,
+    name: p.name,
+    character: p.character,
+    ready: p.ready,
+    connected: p.connected,
+    hopeDice: p.hopeDice,
+    isHost: p.id === room.hostId,
+  }));
+}
+
+function broadcastState(room) {
+  const players = getPlayersArray(room);
+  io.to(room.code).emit('room_state', {
+    code: room.code,
+    players,
+    state: {
+      ...room.state,
+      votes: Object.fromEntries(room.state.votes),
+      voteCount: room.state.votes.size,
+      totalPlayers: room.players.size,
+    },
+  });
+}
+
+// ===== SCENARIO DATA =====
+const SCENARIOS = {
+  the_hospital: {
+    name: "The Last Ward",
+    intro: [
+      "St. Albans Hospital. Three floors of concrete and flickering emergency lights.",
+      "The backup generator has maybe six hours left. The ground floor is overrun\u2014you can hear Them down there, that wet scraping sound They make.",
+      "You and a handful of survivors are barricaded on the third floor.",
+      "Someone on the radio said there\u2019s an evacuation point at the harbor, twelve blocks north. Twelve blocks of pure darkness."
+    ],
+    npcs: [
+      { name: "Dr. Rivas", desc: "a surgeon with steady hands and haunted eyes", alive: true, trust: 1 },
+      { name: "Jenny", desc: "a teenager who hasn\u2019t spoken since the lights went out", alive: true, trust: 1 },
+      { name: "Marcus", desc: "a security guard clutching a nearly-empty flashlight", alive: true, trust: 1 }
+    ]
+  },
+  the_woods: {
+    name: "The Ranger Station",
+    intro: [
+      "Blackpine National Forest. The ranger station was supposed to be safe\u2014thick walls, supplies, a radio tower.",
+      "But the radio\u2019s been dead for two days and last night something tore the door off Cabin 4.",
+      "There\u2019s a fire road that leads down to the highway, maybe three miles. A truck with half a tank of gas sits in the lot.",
+      "The tree line is close. Too close. And the spaces between the trunks are darker than they should be."
+    ],
+    npcs: [
+      { name: "Hale", desc: "the old ranger, one arm in a sling", alive: true, trust: 1 },
+      { name: "Sophie", desc: "a hiker who stumbled in from the dark, shaking", alive: true, trust: 1 },
+      { name: "Dev", desc: "a college kid with a hunting rifle and no experience", alive: true, trust: 1 }
+    ]
+  },
+  the_bunker: {
+    name: "The Underground",
+    intro: [
+      "An old Cold War bunker beneath a government building. Sealed. Safe.",
+      "Or it was, until the lights started dying one by one.",
+      "There are seventeen of you down here, but the air recycler is failing and the food ran out yesterday.",
+      "The only way out is up\u2014through three levels of corridors where the emergency lighting has already gone dark. Something got in. You can hear it breathing in the walls."
+    ],
+    npcs: [
+      { name: "Colonel Voss", desc: "military, used to giving orders no one follows anymore", alive: true, trust: 1 },
+      { name: "Lin", desc: "an engineer who knows every inch of this bunker", alive: true, trust: 1 },
+      { name: "Petra", desc: "a civilian who keeps reciting poetry under her breath", alive: true, trust: 1 }
+    ]
+  }
+};
+
+// ===== DICE =====
+function rollDice(pool) {
+  const results = [];
+  for (let i = 0; i < pool; i++) results.push(Math.floor(Math.random() * 6) + 1);
+  const successes = results.filter(r => r === 6).length;
+  return { results: results.sort((a, b) => b - a), successes };
+}
+
+// ===== SCENE ENGINE (server-side) =====
+// The server manages all game logic. Clients just vote and see results.
+
+function addNarration(room, text, cls = '') {
+  room.state.narrativeLog.push({ text, cls, ts: Date.now() });
+  io.to(room.code).emit('narration', { text, cls });
+}
+
+function startVote(room, prompt, options, callback) {
+  room.state.currentChoiceId++;
+  room.state.votes = new Map();
+  room.state.voteOptions = options;
+  room.state.votePrompt = prompt;
+  room._voteCallback = callback;
+  io.to(room.code).emit('vote_start', {
+    choiceId: room.state.currentChoiceId,
+    prompt,
+    options,
+    timeout: 45000,
+  });
+}
+
+function startTurnChoice(room, playerId, prompt, options, callback) {
+  room.state.currentChoiceId++;
+  room.state.activePlayerId = playerId;
+  room.state.voteOptions = options;
+  room.state.votePrompt = prompt;
+  room.state.votes = new Map();
+  room._voteCallback = callback;
+  io.to(room.code).emit('turn_choice', {
+    choiceId: room.state.currentChoiceId,
+    playerId,
+    playerName: room.players.get(playerId)?.name || 'Someone',
+    prompt,
+    options,
+    timeout: 60000,
+  });
+}
+
+function resolveVote(room) {
+  const tally = {};
+  for (const [, choice] of room.state.votes) {
+    tally[choice] = (tally[choice] || 0) + 1;
+  }
+  // Find winner (most votes, random tiebreak)
+  let maxVotes = 0;
+  let winners = [];
+  for (const [choice, count] of Object.entries(tally)) {
+    if (count > maxVotes) { maxVotes = count; winners = [parseInt(choice)]; }
+    else if (count === maxVotes) { winners.push(parseInt(choice)); }
+  }
+  const winner = winners[Math.floor(Math.random() * winners.length)];
+  const cb = room._voteCallback;
+  room._voteCallback = null;
+  room.state.activePlayerId = null;
+
+  io.to(room.code).emit('vote_result', {
+    winner,
+    label: room.state.voteOptions[winner],
+    tally,
+  });
+
+  setTimeout(() => { if (cb) cb(winner); }, 1500);
+}
+
+function loseCandle(room, reason, callback) {
+  room.state.candles--;
+  if (reason) addNarration(room, reason);
+  io.to(room.code).emit('candle_lost', {
+    remaining: room.state.candles,
+    reason: `A candle goes out \u2014 ${room.state.candles} remain`,
+  });
+  if (room.state.candles <= 0) {
+    setTimeout(() => theEnd(room), 2500);
+    return true;
+  }
+  if (callback) setTimeout(callback, 2500);
+  return false;
+}
+
+function doAttempt(room, desc, difficulty, bonus, callback) {
+  const pool = Math.max(1, room.state.dicePool + (bonus || 0));
+  addNarration(room, desc);
+  const roll = rollDice(pool);
+  io.to(room.code).emit('dice_roll', { pool, results: roll.results, successes: roll.successes, difficulty });
+
+  if (roll.successes >= difficulty) {
+    setTimeout(() => callback(true), 1500);
+  } else {
+    // Check if any player wants to burn hope
+    const playersWithHope = Array.from(room.players.values()).filter(p => p.hopeDice > 0);
+    if (playersWithHope.length > 0) {
+      setTimeout(() => {
+        startVote(room, `The roll failed. Burn a hope die to reroll? (${playersWithHope.map(p => p.name + ':' + p.hopeDice).join(', ')} hope remaining)`, [
+          "Burn a hope die to reroll",
+          "Accept the failure"
+        ], (choice) => {
+          if (choice === 0) {
+            // Find a player with hope to burn
+            const donor = playersWithHope[0];
+            donor.hopeDice--;
+            addNarration(room, `${donor.name} digs deep, burning a hope die...`);
+            broadcastState(room);
+            const reroll = rollDice(pool);
+            io.to(room.code).emit('dice_roll', { pool, results: reroll.results, successes: reroll.successes, difficulty });
+            setTimeout(() => callback(reroll.successes >= difficulty), 1500);
+          } else {
+            callback(false);
+          }
+        });
+      }, 1800);
+    } else {
+      setTimeout(() => callback(false), 1500);
+    }
+  }
+}
+
+function livingNpcs(room) {
+  return room.state.npcs.filter(n => n.alive);
+}
+
+function getPlayerOrder(room) {
+  return Array.from(room.players.keys());
+}
+
+function nextPlayer(room, currentId) {
+  const order = getPlayerOrder(room);
+  const idx = order.indexOf(currentId);
+  return order[(idx + 1) % order.length];
+}
+
+// ===== GAME SCENES =====
+
+function beginStory(room) {
+  room.state.phase = 'playing';
+  room.state.scene = 0;
+  const scenario = SCENARIOS[room.state.scenarioKey];
+  room.state.npcs = scenario.npcs.map(n => ({ ...n }));
+
+  addNarration(room, scenario.name.toUpperCase(), 'scene-title');
+  scenario.intro.forEach(line => addNarration(room, line));
+
+  const npcStr = room.state.npcs.map(n => `${n.name}, ${n.desc}`).join('. ');
+  addNarration(room, `NPCs with you: ${npcStr}.`);
+
+  // List all player characters
+  for (const p of room.players.values()) {
+    if (p.character) {
+      addNarration(room, `${p.character.name} \u2014 ${p.character.background}, driven by ${p.character.virtue}, haunted by ${p.character.vice}.`);
+    }
+  }
+
+  addNarration(room, 'These things are true: The world is dark. And you are alive.', 'system');
+  broadcastState(room);
+
+  setTimeout(() => scene1(room), 3000);
+}
+
+function scene1(room) {
+  room.state.scene = 1;
+  addNarration(room, 'SCENE I \u2014 THE THRESHOLD', 'scene-title');
+
+  const k = room.state.scenarioKey;
+  if (k === 'the_hospital') {
+    addNarration(room, 'The stairwell door is jammed. Beyond it, the second floor\u2014the only way down. Marcus presses his ear to the metal and shakes his head.');
+    addNarration(room, '\u201CI hear them in there,\u201D he whispers. \u201CAt least two.\u201D');
+    startVote(room, 'What does the group do?', [
+      'Force the door and move fast\u2014speed is survival.',
+      'Use Dr. Rivas\u2019s distraction\u2014set a fire to draw Them away.',
+      'Follow Jenny\u2019s idea\u2014climb through the air ducts.',
+      'Search this floor for another way down.'
+    ], c => resolveScene1(room, c));
+  } else if (k === 'the_woods') {
+    addNarration(room, 'The truck is thirty yards from the station door. Thirty yards of open ground under a sky with no stars.');
+    addNarration(room, '\u201CEngine might need a minute to turn over,\u201D Hale says. \u201CShe\u2019s old.\u201D');
+    startVote(room, 'What does the group do?', [
+      'Sprint for the truck\u2014everyone moves now.',
+      'Send Dev ahead to cover while you bring the group slowly.',
+      'Circle around the back to approach from a different angle.',
+      'Wait and watch. Study Their pattern before moving.'
+    ], c => resolveScene1(room, c));
+  } else {
+    addNarration(room, 'The corridor to Level 2 stretches ahead, emergency lights dead. Your lantern cuts a small circle of gold in the black.');
+    addNarration(room, '\u201CThe air recycler has maybe four hours,\u201D Lin says. \u201CWe move or we suffocate.\u201D');
+    startVote(room, 'What does the group do?', [
+      'Take the main corridor. Stay together, stay alert.',
+      'Use the maintenance shaft. Tight, but less exposed.',
+      'Split up\u2014half through each route.',
+      'Send Lin ahead to scout. She knows the layout.'
+    ], c => resolveScene1(room, c));
+  }
+}
+
+function resolveScene1(room, c) {
+  const descs = [
+    'Push through quickly with no hesitation',
+    'Execute the tactical plan carefully',
+    'Navigate the alternate route',
+    'Wait, observe, and find an opening'
+  ];
+
+  if (c === 0) {
+    addNarration(room, 'No hesitation. The group chooses the direct path.');
+    doAttempt(room, descs[0], 1, 0, success => {
+      if (success) {
+        addNarration(room, 'Adrenaline carries you. You move fast, and for now, fast is enough.');
+        room.state.flags.scene1 = 'bold_success';
+      } else {
+        addNarration(room, 'Too fast. Too loud. They hear you.');
+        room.state.flags.scene1 = 'bold_fail';
+        if (loseCandle(room, 'Something crashes in the dark. A light shatters.', () => setTimeout(() => scene2(room), 1500))) return;
+      }
+      setTimeout(() => scene2(room), 1500);
+    });
+  } else if (c === 1) {
+    addNarration(room, 'The careful approach. Military thinking in a world past military solutions.');
+    doAttempt(room, descs[1], 1, 0, success => {
+      if (success) {
+        addNarration(room, 'The plan works. For now.');
+        room.state.flags.scene1 = 'tactical_success';
+      } else {
+        const npc = livingNpcs(room)[0];
+        if (npc) addNarration(room, `${npc.name} stumbles. There\u2019s a sound. A wrong sound.`);
+        room.state.flags.scene1 = 'tactical_fail';
+        if (loseCandle(room, 'In the confusion, a candle is knocked over and dies.', () => setTimeout(() => scene2(room), 1500))) return;
+      }
+      setTimeout(() => scene2(room), 1500);
+    });
+  } else if (c === 2) {
+    addNarration(room, 'The side path. There might be a reason no one takes it.');
+    doAttempt(room, descs[2], 1, 0, success => {
+      if (success) {
+        addNarration(room, 'Tight. Claustrophobic. But it works.');
+        room.state.flags.scene1 = 'alt_success';
+      } else {
+        addNarration(room, 'You get turned around in the dark. Precious time lost.');
+        room.state.flags.scene1 = 'alt_fail';
+        if (loseCandle(room, 'A candle gutters and dies in a draft from nowhere.', () => setTimeout(() => scene2(room), 1500))) return;
+      }
+      setTimeout(() => scene2(room), 1500);
+    });
+  } else {
+    addNarration(room, 'Patience. Observation. The luxury of those who still have time.');
+    addNarration(room, 'You wait. And waiting costs.');
+    room.state.flags.scene1 = 'cautious';
+    if (loseCandle(room, 'A candle burns low and dies while you deliberate.', () => setTimeout(() => scene2(room), 1500))) return;
+    setTimeout(() => scene2(room), 1500);
+  }
+}
+
+function scene2(room) {
+  room.state.scene = 2;
+  addNarration(room, 'SCENE II \u2014 THE DESCENT', 'scene-title');
+  addNarration(room, 'You\u2019ve made it past the first obstacle. But the dark has weight.');
+
+  // Personal NPC moment — pick a random player for spotlight
+  const playerIds = getPlayerOrder(room);
+  const spotlightId = playerIds[Math.floor(Math.random() * playerIds.length)];
+  const spotlightPlayer = room.players.get(spotlightId);
+  const npc = livingNpcs(room)[0];
+
+  if (npc && spotlightPlayer) {
+    addNarration(room, `${npc.name} pulls ${spotlightPlayer.character?.name || spotlightPlayer.name} aside. Their voice is barely a breath.`);
+
+    let confession;
+    if (room.state.scenarioKey === 'the_hospital') {
+      confession = `\u201CI sealed the ICU when it started. The patients were still alive.\u201D`;
+    } else if (room.state.scenarioKey === 'the_woods') {
+      confession = `\u201CI saw a car on the fire road. Doors open, engine running. The people inside were sitting perfectly still. Smiling.\u201D`;
+    } else {
+      confession = `\u201CThere\u2019s a second exit. From the original blueprints. But it goes deeper first. Much deeper.\u201D`;
+    }
+    addNarration(room, `${npc.name}: ${confession}`, 'dialogue');
+
+    startTurnChoice(room, spotlightId, `${spotlightPlayer.character?.name || spotlightPlayer.name}, how do you respond?`, [
+      `\u201CWe all have things we carry. I don\u2019t judge you.\u201D`,
+      `\u201CWhy are you telling me this now?\u201D`,
+      `\u201CThat doesn\u2019t matter anymore. Focus on surviving.\u201D`,
+      `Say nothing. Just listen.`
+    ], c => {
+      if (c === 0) {
+        npc.trust += 1;
+        room.state.flags.npc_bond = npc.name;
+        addNarration(room, `${npc.name} exhales. Something loosens in their shoulders.`);
+      } else if (c === 1) {
+        if (room.state.scenarioKey === 'the_bunker') {
+          addNarration(room, `\u201CThe deeper exit was sealed for a reason. Something was found down there in the 60s.\u201D`, 'dialogue');
+          room.state.flags.deep_knowledge = true;
+        } else {
+          addNarration(room, 'The details are worse than expected. But knowledge is power.');
+          room.state.flags.extra_info = true;
+        }
+      } else if (c === 2) {
+        npc.trust -= 1;
+        addNarration(room, `${npc.name}\u2019s face closes off. A wall goes up.`);
+      } else {
+        npc.trust += 1;
+        addNarration(room, 'Sometimes silence is the kindest answer.');
+      }
+      setTimeout(() => scene2_encounter(room), 1500);
+    });
+  } else {
+    setTimeout(() => scene2_encounter(room), 1500);
+  }
+}
+
+function scene2_encounter(room) {
+  addNarration(room, 'Then\u2014a sound. Wrong. Close. Something is in the space ahead.');
+
+  startVote(room, 'The air changes. Thicker. Colder. What do you do?', [
+    'Douse the light and go silent. Wait for it to pass.',
+    'Keep the light up and move through. Show no fear.',
+    'Find something to throw\u2014create a distraction.'
+  ], c => {
+    if (c === 0) {
+      addNarration(room, 'Darkness. Total. You become part of it. You hear breathing that isn\u2019t yours.');
+      doAttempt(room, 'Stay perfectly still and silent', 1, 0, success => {
+        if (success) {
+          addNarration(room, 'It passes. Whatever it was, it didn\u2019t find you. This time.');
+        } else {
+          addNarration(room, 'Someone whimpers. The breathing stops. Then moves toward the sound.');
+          const npc2 = livingNpcs(room).length > 1 ? livingNpcs(room)[livingNpcs(room).length - 1] : null;
+          if (npc2) {
+            addNarration(room, `A scream\u2014cut short. ${npc2.name} is gone.`);
+            npc2.alive = false;
+          }
+          if (loseCandle(room, 'In the chaos, a candle is crushed underfoot.', () => setTimeout(() => scene3(room), 1500))) return;
+        }
+        setTimeout(() => scene3(room), 1500);
+      });
+    } else if (c === 1) {
+      addNarration(room, 'You hold the light like a weapon.');
+      doAttempt(room, 'Press forward through the presence', 2, 0, success => {
+        if (success) {
+          addNarration(room, 'It recoils. The light hurts it.');
+        } else {
+          addNarration(room, 'In the flicker, you see it. Too many limbs. Too many mouths.');
+          if (loseCandle(room, 'A candle surrenders.', () => {
+            if (loseCandle(room, 'And then another.', () => setTimeout(() => scene3(room), 1500))) return;
+          })) return;
+        }
+        setTimeout(() => scene3(room), 1500);
+      });
+    } else {
+      addNarration(room, 'You hurl something into the dark. The clatter echoes.');
+      doAttempt(room, 'Misdirect the creature', 1, 0, success => {
+        if (success) {
+          addNarration(room, 'It works. You hear it move away, following the noise.');
+        } else {
+          addNarration(room, 'The sound draws more of Them. Wrong call.');
+          if (loseCandle(room, 'The temperature drops. A flame dies.', () => setTimeout(() => scene3(room), 1500))) return;
+        }
+        setTimeout(() => scene3(room), 1500);
+      });
+    }
+  });
+}
+
+function scene3(room) {
+  room.state.scene = 3;
+  room.state.dicePool = Math.max(2, room.state.dicePool - 1);
+  addNarration(room, 'SCENE III \u2014 THE ENCOUNTER', 'scene-title');
+  addNarration(room, 'You find a room. A pocket of almost-safety.');
+
+  if (room.state.scenarioKey === 'the_hospital') {
+    addNarration(room, 'A break room. On the wall, someone has written: \u2018THEY WERE PEOPLE ONCE.\u2019');
+  } else if (room.state.scenarioKey === 'the_woods') {
+    addNarration(room, 'An old hunter\u2019s blind. Tally marks scratched into the wall. Hundreds of them.');
+  } else {
+    addNarration(room, 'A control room. One screen flickers\u2014something standing in a corridor below. Then the screen dies.');
+  }
+
+  // Each player faces their vice — rotate through spotlight
+  const playerIds = getPlayerOrder(room);
+  let pIdx = 0;
+
+  function nextVice() {
+    if (pIdx >= playerIds.length) {
+      setTimeout(() => scene3_radio(room), 1000);
+      return;
+    }
+    const pid = playerIds[pIdx];
+    const player = room.players.get(pid);
+    const char = player.character;
+    if (!char) { pIdx++; nextVice(); return; }
+
+    addNarration(room, `${char.name}\u2019s ${char.vice} rises to the surface.`);
+
+    startTurnChoice(room, pid, `${char.name}, your ${char.vice} claws at you. What do you do?`, [
+      `Acknowledge the ${char.vice}. Let it in, then let it pass.`,
+      `Fight it down. You are more than this.`,
+      `Let it fuel you. Use it as a weapon.`
+    ], c => {
+      if (c === 0) {
+        addNarration(room, `${char.name} sits with the feeling. It doesn\u2019t consume them.`);
+        player.hopeDice = Math.min(player.hopeDice + 1, 3);
+        addNarration(room, `${char.name} gains a hope die.`, 'system');
+      } else if (c === 1) {
+        addNarration(room, `${char.name} clenches their jaw and pushes it down.`);
+      } else {
+        addNarration(room, `The ${char.vice} surges through ${char.name} like electricity. Dangerous. Powerful.`);
+        room.state.flags.vice_embraced = true;
+      }
+      broadcastState(room);
+      pIdx++;
+      setTimeout(nextVice, 1000);
+    });
+  }
+
+  setTimeout(nextVice, 1500);
+}
+
+function scene3_radio(room) {
+  addNarration(room, 'The radio crackles. A voice emerges from static.');
+  addNarration(room, '\u201C\u2026can anyone hear\u2026 the light\u2026 the light is not what you think it\u2026\u201D', 'dialogue');
+
+  startVote(room, 'The radio speaks. What does the group do?', [
+    'Respond. Someone is out there.',
+    'Listen carefully. Don\u2019t transmit.',
+    'Ignore it. Trust nothing.',
+    'Smash the radio. It could be a trap.'
+  ], c => {
+    if (c === 0) {
+      addNarration(room, 'The voice becomes a sound no human throat should make.');
+      room.state.flags.radio_contact = true;
+      if (loseCandle(room, 'A candle sputters and dies as if blown out by the sound.', () => setTimeout(() => scene4(room), 1500))) return;
+    } else if (c === 1) {
+      addNarration(room, '\u201C\u2026They are not hunting, They are herding\u2026\u201D', 'dialogue');
+      addNarration(room, 'The signal dies. But you learned something terrible.');
+      room.state.flags.herding_knowledge = true;
+    } else if (c === 2) {
+      addNarration(room, 'You turn away. Trust is a luxury.');
+    } else {
+      addNarration(room, 'The radio breaks. The group stares.');
+      livingNpcs(room).forEach(n => n.trust -= 1);
+    }
+    setTimeout(() => scene4(room), 1500);
+  });
+}
+
+function scene4(room) {
+  room.state.scene = 4;
+  room.state.dicePool = Math.max(2, room.state.dicePool - 1);
+  addNarration(room, 'SCENE IV \u2014 THE BETRAYAL', 'scene-title');
+
+  if (loseCandle(room, 'A candle burns to nothing. Just wax and memory.', () => scene4_content(room))) return;
+}
+
+function scene4_content(room) {
+  const living = livingNpcs(room);
+  if (living.length >= 2) {
+    const betrayer = living.reduce((a, b) => a.trust < b.trust ? a : b);
+    const other = living.find(n => n !== betrayer);
+
+    addNarration(room, `${betrayer.name} grabs the lantern and backs away.`);
+    addNarration(room, `\u201CI\u2019m sorry. But I\u2019m not dying here.\u201D`, 'dialogue');
+
+    startVote(room, `${betrayer.name} is about to run. What does the group do?`, [
+      `\u201CGive me the lantern. We survive together or not at all.\u201D`,
+      `Let them go. You can\u2019t save everyone.`,
+      `Tackle ${betrayer.name}. You need that light.`,
+      `Appeal to their humanity. Find the person under the fear.`
+    ], c => {
+      if (c === 0) {
+        doAttempt(room, `Convince ${betrayer.name} to stay`, 1, 0, success => {
+          if (success) {
+            addNarration(room, `${betrayer.name}\u2019s face crumbles. They hand back the lantern.`);
+            betrayer.trust += 2;
+          } else {
+            addNarration(room, `${betrayer.name} runs. You hear footsteps, then screaming.`);
+            betrayer.alive = false;
+            if (loseCandle(room, 'The stolen lantern goes dark.', () => setTimeout(() => scene5(room), 1500))) return;
+          }
+          setTimeout(() => scene5(room), 1500);
+        });
+      } else if (c === 1) {
+        addNarration(room, `You watch ${betrayer.name} go. You never hear the scream.`);
+        betrayer.alive = false;
+        if (loseCandle(room, 'One less light in the world.', () => setTimeout(() => scene5(room), 1500))) return;
+        setTimeout(() => scene5(room), 1500);
+      } else if (c === 2) {
+        doAttempt(room, `Restrain ${betrayer.name}`, 1, 0, success => {
+          if (success) {
+            addNarration(room, 'You get the lantern back. But the look in their eyes\u2026');
+            betrayer.trust = -2;
+          } else {
+            addNarration(room, `${betrayer.name} pushes past and runs.`);
+            betrayer.alive = false;
+            if (loseCandle(room, 'A flame lost in the scuffle.', () => setTimeout(() => scene5(room), 1500))) return;
+          }
+          setTimeout(() => scene5(room), 1500);
+        });
+      } else {
+        const bonus = room.state.flags.npc_bond === betrayer.name ? 2 : 0;
+        if (bonus) addNarration(room, 'The bond built earlier in the dark gives you an edge.');
+        doAttempt(room, `Reach ${betrayer.name}\u2019s humanity`, 1, bonus, success => {
+          if (success) {
+            addNarration(room, `${betrayer.name} breaks. Tears in the candlelight. They stay.`);
+            betrayer.trust += 3;
+            room.state.flags.redeemed = betrayer.name;
+          } else {
+            addNarration(room, 'The fear is bigger than the person. They run.');
+            betrayer.alive = false;
+            if (loseCandle(room, 'Another flame consumed.', () => setTimeout(() => scene5(room), 1500))) return;
+          }
+          setTimeout(() => scene5(room), 1500);
+        });
+      }
+    });
+  } else {
+    addNarration(room, 'The NPCs are gone. It\u2019s just you survivors now. The dark is more honest when you\u2019re alone in it.');
+    setTimeout(() => scene5(room), 2000);
+  }
+}
+
+function scene5(room) {
+  room.state.scene = 5;
+  addNarration(room, 'SCENE V \u2014 THE DESPERATE HOUR', 'scene-title');
+
+  if (loseCandle(room, 'Time devours another flame.', () => scene5_content(room))) return;
+}
+
+function scene5_content(room) {
+  addNarration(room, 'You\u2019re close now. The exit. The goal.');
+
+  if (room.state.scenarioKey === 'the_hospital') {
+    addNarration(room, 'Three of Them stand in the lobby like monuments. Between you and the door.');
+  } else if (room.state.scenarioKey === 'the_woods') {
+    addNarration(room, 'The truck is right there. But bones cover the ground between you and it. Animal bones. Arranged in a circle.');
+  } else {
+    addNarration(room, 'The stairs to Level 1. But the door is welded shut\u2014from the outside. Decades old.');
+  }
+
+  const choices = room.state.flags.herding_knowledge
+    ? ['Change the plan. Go a different way.', 'Spring the trap on your terms.', 'Walk into their design with eyes open.']
+    : ['Find a way around.', 'Go through. Fast and violent.', 'Sacrifice something to gain passage.'];
+
+  startVote(room, 'The final obstacle. How does the group proceed?', choices, c => {
+    if (c === 0) {
+      doAttempt(room, 'Find another way through', 2, 0, success => {
+        if (success) {
+          addNarration(room, 'A gap. A crack. A forgotten door. You squeeze through.');
+          room.state.flags.alternate_exit = true;
+        } else {
+          addNarration(room, 'Dead end after dead end.');
+          if (loseCandle(room, 'Panic eats light.', () => {
+            if (loseCandle(room, 'Despair eats more.', () => setTimeout(() => scene6(room), 1500))) return;
+          })) return;
+        }
+        setTimeout(() => scene6(room), 1500);
+      });
+    } else if (c === 1) {
+      addNarration(room, 'All or nothing. The charge.');
+      let bonus = room.state.flags.vice_embraced ? 1 : 0;
+      doAttempt(room, 'Break through by force of will', 2, bonus, success => {
+        if (success) {
+          addNarration(room, 'You crash through. The dark collapses behind you. But you\u2019re through.');
+        } else {
+          const living = livingNpcs(room);
+          if (living.length > 0) {
+            const sacrifice = living[living.length - 1];
+            addNarration(room, `${sacrifice.name} throws themselves at the shadow. \u201CGO!\u201D`);
+            sacrifice.alive = false;
+          }
+          if (loseCandle(room, 'Light is consumed.', () => setTimeout(() => scene6(room), 1500))) return;
+        }
+        setTimeout(() => scene6(room), 1500);
+      });
+    } else {
+      addNarration(room, 'Sacrifice. The currency of the dark.');
+      const living = livingNpcs(room);
+      const opts = ['Hurl the lantern as a burning distraction'];
+      if (living.length > 0) opts.push(`${living[0].name} draws Them off`);
+      opts.push('Your own blood\u2014They are drawn to it');
+
+      startVote(room, 'What do you sacrifice?', opts, s => {
+        if (s === 0) {
+          addNarration(room, 'The lantern arcs, flame trailing. They turn. All of Them.');
+          if (loseCandle(room, 'The lantern shatters.', () => {
+            addNarration(room, 'But you\u2019re past them.');
+            setTimeout(() => scene6(room), 1500);
+          })) return;
+        } else if (s === 1 && living.length > 0) {
+          const helper = living[0];
+          addNarration(room, `${helper.name}: \u201CGo. Remember me.\u201D`);
+          helper.alive = false;
+          if (loseCandle(room, 'Another light with a name goes out.', () => setTimeout(() => scene6(room), 1500))) return;
+        } else {
+          addNarration(room, 'Blood on the ground. They descend on it. You move.');
+          room.state.dicePool = Math.max(1, room.state.dicePool - 1);
+        }
+        setTimeout(() => scene6(room), 1500);
+      });
+    }
+  });
+}
+
+function scene6(room) {
+  room.state.scene = 6;
+  addNarration(room, 'SCENE VI \u2014 THE RECKONING', 'scene-title');
+
+  function burnDown() {
+    if (room.state.candles > 3) {
+      if (!loseCandle(room, 'The flames are dying. Faster now.', () => burnDown())) {}
+    } else {
+      scene6_content(room);
+    }
+  }
+  burnDown();
+}
+
+function scene6_content(room) {
+  addNarration(room, 'There is no safe place. The dark is everywhere and it is forever.');
+  addNarration(room, 'The only question: what do you do with your last light?');
+
+  // Each player gets their moment of truth
+  const playerIds = getPlayerOrder(room);
+  let pIdx = 0;
+
+  function nextMoment() {
+    if (pIdx >= playerIds.length) {
+      // Final candle burn
+      function burnFinal() {
+        if (room.state.candles > 0) {
+          if (!loseCandle(room, '...', () => setTimeout(burnFinal, 1000))) {}
+        }
+      }
+      setTimeout(burnFinal, 2000);
+      return;
+    }
+
+    const pid = playerIds[pIdx];
+    const player = room.players.get(pid);
+    const char = player.character;
+    if (!char) { pIdx++; nextMoment(); return; }
+
+    addNarration(room, `${char.name} said: \u201C${char.moment}\u201D`, 'dialogue');
+
+    startTurnChoice(room, pid, `${char.name}, this is your moment. What do you do?`, [
+      'Fulfill your moment of truth, no matter the cost.',
+      'Give your last light to others.',
+      'Rage. Burn everything in one blinding instant.'
+    ], c => {
+      if (c === 0) {
+        addNarration(room, `\u201C${char.moment}\u201D \u2014 ${char.name} says it aloud. It becomes real.`);
+        doAttempt(room, `${char.name} reaches for their moment of truth`, 2, 1, success => {
+          if (success) {
+            addNarration(room, `${char.name} does it. Against everything. Against the dark itself.`);
+          } else {
+            addNarration(room, `${char.name} tried. That has to count for something.`);
+          }
+          pIdx++;
+          setTimeout(nextMoment, 1500);
+        });
+      } else if (c === 1) {
+        addNarration(room, `${char.name} presses their last light into another\u2019s hands. \u201CRun.\u201D`);
+        pIdx++;
+        setTimeout(nextMoment, 1500);
+      } else {
+        addNarration(room, `${char.name} screams and the scream becomes light. For one second, the darkness flinches.`);
+        pIdx++;
+        setTimeout(nextMoment, 1500);
+      }
+    });
+  }
+
+  setTimeout(nextMoment, 2000);
+}
+
+function theEnd(room) {
+  room.state.phase = 'ended';
+  room.state.darkened = true;
+
+  io.to(room.code).emit('the_end_begins');
+
+  setTimeout(() => addNarration(room, 'The last candle goes out.'), 1000);
+  setTimeout(() => addNarration(room, 'The darkness is total. Absolute. Alive.'), 3000);
+  setTimeout(() => addNarration(room, 'You feel Them now. Not as fear. As certainty.'), 5000);
+
+  setTimeout(() => {
+    for (const p of room.players.values()) {
+      if (p.character) {
+        addNarration(room, `${p.character.name} said: \u201C${p.character.moment}\u201D`, 'dialogue');
+      }
+    }
+  }, 7000);
+
+  setTimeout(() => {
+    startVote(room, 'How do you face the end?', [
+      'Stand tall and face the dark, unafraid.',
+      'Reach for the person beside you and hold on.',
+      'Scream defiance into the nothing.',
+      'Close your eyes and remember the light.'
+    ], c => {
+      const endings = [
+        'They stood in the dark, and did not flinch. For one moment, the darkness hesitated.',
+        'They reached out, and felt hands reach back. They were not alone. That had to be enough.',
+        'Their voices echoed through the black. Swallowed, of course. But heard first.',
+        'Behind closed eyes, there was still light. Memory of sun on water. Warmth on skin.'
+      ];
+      addNarration(room, endings[c]);
+
+      setTimeout(() => {
+        addNarration(room, 'These things are true:', 'system');
+        addNarration(room, 'The world is dark.', 'system');
+        for (const p of room.players.values()) {
+          if (p.character) addNarration(room, `${p.character.name} is dead.`, 'system');
+        }
+        const survivors = livingNpcs(room);
+        if (survivors.length > 0) {
+          addNarration(room, `But perhaps ${survivors.map(n => n.name).join(', ')} lived a little longer.`);
+        }
+        addNarration(room, 'And for a while, there were candles.', 'system');
+        addNarration(room, 'G A M E   O V E R', 'system');
+
+        io.to(room.code).emit('game_over');
+      }, 3000);
+    });
+  }, 9000);
+}
+
+// ===== SOCKET EVENTS =====
+io.on('connection', (socket) => {
+  let currentRoom = null;
+
+  socket.on('create_room', ({ playerName }) => {
+    const room = createRoom(socket.id, playerName);
+    addPlayer(room, socket.id, playerName);
+    socket.join(room.code);
+    currentRoom = room.code;
+    socket.emit('room_created', { code: room.code });
+    broadcastState(room);
+  });
+
+  socket.on('join_room', ({ code, playerName }) => {
+    const room = rooms.get(code?.toUpperCase());
+    if (!room) {
+      socket.emit('error_msg', { message: 'Room not found.' });
+      return;
+    }
+    if (room.state.phase !== 'lobby' && room.state.phase !== 'character_creation') {
+      socket.emit('error_msg', { message: 'Game already in progress.' });
+      return;
+    }
+    if (room.players.size >= 6) {
+      socket.emit('error_msg', { message: 'Room is full (max 6 players).' });
+      return;
+    }
+    addPlayer(room, socket.id, playerName);
+    socket.join(room.code);
+    currentRoom = room.code;
+    socket.emit('room_joined', { code: room.code });
+    io.to(room.code).emit('player_joined', { name: playerName });
+    broadcastState(room);
+  });
+
+  socket.on('select_scenario', ({ scenarioKey }) => {
+    if (!currentRoom) return;
+    const room = rooms.get(currentRoom);
+    if (!room || socket.id !== room.hostId) return;
+    room.state.scenarioKey = scenarioKey;
+    room.state.scenario = SCENARIOS[scenarioKey];
+    broadcastState(room);
+  });
+
+  socket.on('start_character_creation', () => {
+    if (!currentRoom) return;
+    const room = rooms.get(currentRoom);
+    if (!room || socket.id !== room.hostId) return;
+    if (!room.state.scenarioKey) return;
+    room.state.phase = 'character_creation';
+    io.to(room.code).emit('phase_change', { phase: 'character_creation' });
+    broadcastState(room);
+  });
+
+  socket.on('submit_character', (charData) => {
+    if (!currentRoom) return;
+    const room = rooms.get(currentRoom);
+    if (!room) return;
+    const player = room.players.get(socket.id);
+    if (!player) return;
+    player.character = charData;
+    player.ready = true;
+    broadcastState(room);
+
+    // Check if all players ready
+    const allReady = Array.from(room.players.values()).every(p => p.ready);
+    if (allReady) {
+      beginStory(room);
+    }
+  });
+
+  socket.on('vote', ({ choiceId, choice }) => {
+    if (!currentRoom) return;
+    const room = rooms.get(currentRoom);
+    if (!room) return;
+    if (choiceId !== room.state.currentChoiceId) return;
+
+    // For turn choices, only the active player can vote
+    if (room.state.activePlayerId && socket.id !== room.state.activePlayerId) return;
+
+    room.state.votes.set(socket.id, choice);
+
+    // Broadcast vote count
+    io.to(room.code).emit('vote_update', {
+      count: room.state.votes.size,
+      total: room.state.activePlayerId ? 1 : room.players.size,
+    });
+
+    const needed = room.state.activePlayerId ? 1 : room.players.size;
+    if (room.state.votes.size >= needed) {
+      resolveVote(room);
+    }
+  });
+
+  socket.on('disconnect', () => {
+    if (!currentRoom) return;
+    const room = rooms.get(currentRoom);
+    if (!room) return;
+    const player = room.players.get(socket.id);
+    if (player) player.connected = false;
+    broadcastState(room);
+
+    // Clean up empty rooms after 5 min
+    const allDisconnected = Array.from(room.players.values()).every(p => !p.connected);
+    if (allDisconnected) {
+      setTimeout(() => {
+        const r = rooms.get(currentRoom);
+        if (r && Array.from(r.players.values()).every(p => !p.connected)) {
+          rooms.delete(currentRoom);
+        }
+      }, 300000);
+    }
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`\n  Ten Candles server running at http://localhost:${PORT}\n`);
+  console.log(`  Share your IP/URL with friends to play together.\n`);
+});

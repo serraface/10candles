@@ -57,41 +57,86 @@
   /* === CANDLE RING === */
   #candle-ring { position: fixed; inset: 0; pointer-events: none; z-index: 5; display: none; }
   .ring-candle { position: absolute; display: flex; flex-direction: column; align-items: center; }
+
+  /* Wick */
+  .ring-wick {
+    width: 2px; height: 8px;
+    background: linear-gradient(to top, #2a2a2a, #111);
+    border-radius: 1px;
+  }
+
+  /* Teardrop flame — layered inner/outer */
   .ring-flame {
-    width: 20px; height: 40px;
-    background: radial-gradient(ellipse at 50% 90%, #ffe066 0%, #ff8c00 40%, #ff4500 70%, transparent 100%);
-    border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
-    filter: blur(1px);
-    box-shadow: 0 0 15px #ff8c00, 0 0 40px #ff6a0044, 0 0 80px #ff6a0022;
-    animation: ringFlame 0.8s ease-in-out infinite alternate;
+    position: relative;
+    width: 14px; height: 32px;
+    margin-bottom: -2px;
+    filter: blur(0.5px);
+    animation: ringFlame 1.2s ease-in-out infinite alternate;
     transition: all 0.5s;
   }
+  .ring-flame::before {
+    content: '';
+    position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 14px; height: 32px;
+    background: radial-gradient(ellipse at 50% 85%, #ffe87c 0%, #ffb830 25%, #ff8c00 50%, #e85d04 75%, transparent 100%);
+    border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+    box-shadow: 0 0 12px 4px #ff8c0066, 0 0 30px 8px #ff6a0033, 0 0 60px 12px #ff4a0018;
+  }
+  .ring-flame::after {
+    content: '';
+    position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+    width: 6px; height: 16px;
+    background: radial-gradient(ellipse at 50% 80%, #fff8e0 0%, #ffe066 50%, transparent 100%);
+    border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+  }
   @keyframes ringFlame {
-    0% { transform: scaleX(1) scaleY(1); }
-    33% { transform: scaleX(0.85) scaleY(1.1); }
-    66% { transform: scaleX(1.1) scaleY(0.9); }
-    100% { transform: scaleX(0.9) scaleY(1.05); }
+    0% { transform: scaleX(1) scaleY(1) rotate(0deg); }
+    25% { transform: scaleX(0.92) scaleY(1.06) rotate(-1deg); }
+    50% { transform: scaleX(1.05) scaleY(0.95) rotate(1deg); }
+    75% { transform: scaleX(0.88) scaleY(1.08) rotate(-0.5deg); }
+    100% { transform: scaleX(1.02) scaleY(0.97) rotate(0.5deg); }
   }
+
+  /* Candle body — thick, cylindrical, white/cream with wax drips */
   .ring-candle-body {
-    width: 18px; height: 80px;
-    background: linear-gradient(to bottom, #f5e6c8 0%, #d4c090 30%, #c4a870 100%);
-    border-radius: 2px 2px 4px 4px;
+    width: 24px; height: 80px;
+    background: linear-gradient(to right, #d8d0c4 0%, #f0ece4 20%, #faf8f4 45%, #f0ece4 70%, #d8d0c4 100%);
+    border-radius: 3px 3px 4px 4px;
     position: relative;
-    box-shadow: inset -3px 0 6px rgba(0,0,0,0.2), inset 3px 0 6px rgba(0,0,0,0.1);
+    box-shadow: inset -2px 0 5px rgba(0,0,0,0.12), inset 2px 0 5px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.3);
   }
+  /* Melted wax pool at top */
   .ring-candle-body::before {
-    content: ''; position: absolute; top: -2px; left: -3px; right: -3px; height: 15px;
-    background: radial-gradient(ellipse at 30% 0%, #f5e6c8, transparent 70%), radial-gradient(ellipse at 70% 0%, #e8d4a8, transparent 60%);
+    content: '';
+    position: absolute; top: -3px; left: -2px; right: -2px; height: 8px;
+    background: radial-gradient(ellipse at 50% 50%, #f5f0e6, #e8e0d0);
+    border-radius: 50%;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+  }
+  /* Wax drip on left side */
+  .ring-candle-body::after {
+    content: '';
+    position: absolute; top: 2px; left: -3px;
+    width: 6px; height: 18px;
+    background: linear-gradient(to bottom, #f0ece4, #e8e0d4);
+    border-radius: 0 0 50% 50%;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+  }
+  /* Second drip via the candle element itself */
+  .ring-candle .wax-drip {
+    position: absolute; width: 5px;
+    background: linear-gradient(to bottom, #ede8dc, #e0d8cc);
     border-radius: 0 0 50% 50%;
   }
-  .ring-sconce {
-    width: 30px; height: 12px;
-    background: linear-gradient(to bottom, #4a3a2a, #2a1a10);
-    border-radius: 0 0 6px 6px;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.5), inset 0 1px 1px rgba(255,255,255,0.1);
+
+  .ring-flame.out { opacity: 0; height: 0; box-shadow: none; transform: scale(0); }
+  .ring-flame.out::before, .ring-flame.out::after { display: none; }
+  .ring-candle-body.out {
+    background: linear-gradient(to right, #444 0%, #555 45%, #444 100%);
+    height: 45px;
   }
-  .ring-flame.out { opacity: 0; height: 0; box-shadow: none; }
-  .ring-candle-body.out { background: linear-gradient(to bottom, #555, #333); height: 40px; }
+  .ring-candle-body.out::before { background: radial-gradient(ellipse, #555, #444); }
+  .ring-candle-body.out::after { background: #4a4a4a; }
 
   @keyframes candleLight {
     0% { opacity: 0; transform: scale(0); }
@@ -356,22 +401,14 @@
     .room-code { font-size: 1.5em; }
     .trigger-grid { grid-template-columns: 1fr; }
     /* Smaller candles on mobile */
-    .ring-flame { width: 14px; height: 25px; }
-    .ring-candle-body { width: 12px; height: 50px; }
-    .ring-candle-body.out { height: 25px; }
-    .ring-sconce { width: 22px; height: 8px; }
-    .ring-candle-body::before { left: -2px; right: -2px; height: 10px; }
-    /* Adjusted ring positions for mobile */
-    .ring-candle[data-pos="top-left"] { left: 20% !important; top: 10px !important; }
-    .ring-candle[data-pos="top-right"] { left: 70% !important; top: 10px !important; }
-    .ring-candle[data-pos="left-top"] { left: 8px !important; }
-    .ring-candle[data-pos="left-mid"] { left: 8px !important; }
-    .ring-candle[data-pos="left-bot"] { left: 8px !important; }
-    .ring-candle[data-pos="right-top"] { right: 8px !important; left: auto !important; }
-    .ring-candle[data-pos="right-mid"] { right: 8px !important; left: auto !important; }
-    .ring-candle[data-pos="right-bot"] { right: 8px !important; left: auto !important; }
-    .ring-candle[data-pos="bot-left"] { left: 20% !important; }
-    .ring-candle[data-pos="bot-right"] { left: 70% !important; }
+    .ring-flame { width: 10px; height: 22px; }
+    .ring-flame::before { width: 10px; height: 22px; }
+    .ring-flame::after { width: 4px; height: 10px; }
+    .ring-candle-body { width: 16px; height: 50px; }
+    .ring-candle-body.out { height: 28px; }
+    .ring-candle-body::before { left: -1px; right: -1px; height: 6px; }
+    .ring-candle-body::after { height: 12px; width: 4px; }
+    .ring-wick { height: 5px; }
   }
 </style>
 </head>
@@ -590,18 +627,20 @@ let selectedScenario = '';
 let selectedBg = '', selectedVirtue = '', selectedVice = '';
 
 // === Candle Ring Positions ===
-const CANDLE_POSITIONS = [
-  { pos: 'top-left', left: '25%', top: '15px', rotate: -3 },
-  { pos: 'top-right', left: '75%', top: '15px', rotate: 4 },
-  { pos: 'left-top', left: '15px', top: '20%', rotate: -5 },
-  { pos: 'left-mid', left: '15px', top: '50%', rotate: 2 },
-  { pos: 'left-bot', left: '15px', top: '80%', rotate: -4 },
-  { pos: 'right-top', left: 'calc(100% - 35px)', top: '20%', rotate: 5 },
-  { pos: 'right-mid', left: 'calc(100% - 35px)', top: '50%', rotate: -2 },
-  { pos: 'right-bot', left: 'calc(100% - 35px)', top: '80%', rotate: 3 },
-  { pos: 'bot-left', left: '25%', top: 'calc(100% - 100px)', rotate: -3 },
-  { pos: 'bot-right', left: '75%', top: 'calc(100% - 100px)', rotate: 5 }
-];
+// Elliptical ring: 10 candles evenly spaced, tighter circle
+function calcCandlePositions() {
+  const positions = [];
+  const cx = 50, cy = 50; // center in %
+  const rx = 40, ry = 44; // ellipse radii in %
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2 - Math.PI / 2; // start from top
+    const x = cx + rx * Math.cos(angle);
+    const y = cy + ry * Math.sin(angle);
+    positions.push({ left: x.toFixed(1) + '%', top: y.toFixed(1) + '%' });
+  }
+  return positions;
+}
+const CANDLE_POSITIONS = calcCandlePositions();
 
 // Build candle ring DOM once
 function buildCandleRing() {
@@ -610,15 +649,19 @@ function buildCandleRing() {
   CANDLE_POSITIONS.forEach((cfg, i) => {
     const candle = document.createElement('div');
     candle.className = 'ring-candle';
-    candle.setAttribute('data-pos', cfg.pos);
     candle.setAttribute('data-index', i);
     candle.style.left = cfg.left;
     candle.style.top = cfg.top;
-    candle.style.transform = `rotate(${cfg.rotate}deg)`;
+    candle.style.transform = 'translate(-50%, -50%)';
+    // Random wax drip on right side
+    const dripH = 10 + Math.floor(Math.random() * 14);
+    const dripTop = 4 + Math.floor(Math.random() * 6);
     candle.innerHTML = `
-      <div class="ring-flame" style="animation-delay:${(Math.random() * 0.5).toFixed(2)}s"></div>
-      <div class="ring-candle-body"></div>
-      <div class="ring-sconce"></div>
+      <div class="ring-flame" style="animation-delay:${(Math.random() * 0.8).toFixed(2)}s; animation-duration:${(1.0 + Math.random() * 0.5).toFixed(2)}s"></div>
+      <div class="ring-wick"></div>
+      <div class="ring-candle-body">
+        <div class="wax-drip" style="right:-3px;left:auto;top:${dripTop}px;height:${dripH}px;"></div>
+      </div>
     `;
     ring.appendChild(candle);
   });

@@ -832,7 +832,8 @@ function resolveScene1(room, c) {
       } else {
         addNarration(room, 'Too fast. Too loud. They hear you.');
         room.state.flags.scene1 = 'bold_fail';
-        if (loseCandle(room, 'Something crashes in the dark. A light shatters.', () => setTimeout(() => nextScene(room), 1500))) return;
+        loseCandle(room, 'Something crashes in the dark. A light shatters.', () => setTimeout(() => nextScene(room), 1500));
+        return;
       }
       setTimeout(() => nextScene(room), 1500);
     });
@@ -846,7 +847,7 @@ function resolveScene1(room, c) {
         const npc = livingNpcs(room)[0];
         if (npc) addNarration(room, `${npc.name} stumbles. There\u2019s a sound. A wrong sound.`);
         room.state.flags.scene1 = 'tactical_fail';
-        if (loseCandle(room, 'In the confusion, a candle is knocked over and dies.', () => setTimeout(() => nextScene(room), 1500))) return;
+        loseCandle(room, 'In the confusion, a candle is knocked over and dies.', () => setTimeout(() => nextScene(room), 1500)); return;
       }
       setTimeout(() => nextScene(room), 1500);
     });
@@ -863,7 +864,7 @@ function resolveScene1(room, c) {
       } else {
         addNarration(room, 'You get turned around in the dark. Precious time lost.');
         room.state.flags.scene1 = 'alt_fail';
-        if (loseCandle(room, 'A candle gutters and dies in a draft from nowhere.', () => setTimeout(() => nextScene(room), 1500))) return;
+        loseCandle(room, 'A candle gutters and dies in a draft from nowhere.', () => setTimeout(() => nextScene(room), 1500)); return;
       }
       setTimeout(() => nextScene(room), 1500);
     });
@@ -871,7 +872,7 @@ function resolveScene1(room, c) {
     addNarration(room, 'Patience. Observation. The luxury of those who still have time.');
     addNarration(room, 'You wait. And waiting costs.');
     room.state.flags.scene1 = 'cautious';
-    if (loseCandle(room, 'A candle burns low and dies while you deliberate.', () => setTimeout(() => nextScene(room), 1500))) return;
+    loseCandle(room, 'A candle burns low and dies while you deliberate.', () => setTimeout(() => nextScene(room), 1500)); return;
     setTimeout(() => nextScene(room), 1500);
   }
 }
@@ -968,7 +969,7 @@ function scene2_encounter(room) {
             addNarration(room, `A scream\u2014cut short. ${npc2.name} is gone.`);
             npc2.alive = false;
           }
-          if (loseCandle(room, 'In the chaos, a candle is crushed underfoot.', () => setTimeout(() => nextScene(room), 1500))) return;
+          loseCandle(room, 'In the chaos, a candle is crushed underfoot.', () => setTimeout(() => nextScene(room), 1500)); return;
         }
         setTimeout(() => nextScene(room), 1500);
       });
@@ -983,9 +984,10 @@ function scene2_encounter(room) {
             'In the flicker, you see it. Too many limbs. Too many mouths.',
             'body_horror',
             'In the flicker, you see it. A shape in the dark. Wrong. Unnatural.');
-          if (loseCandle(room, 'A candle surrenders.', () => {
-            if (loseCandle(room, 'And then another.', () => setTimeout(() => nextScene(room), 1500))) return;
-          })) return;
+          loseCandle(room, 'A candle surrenders.', () => {
+            loseCandle(room, 'And then another.', () => setTimeout(() => nextScene(room), 1500));
+          });
+          return;
         }
         setTimeout(() => nextScene(room), 1500);
       });
@@ -996,7 +998,7 @@ function scene2_encounter(room) {
           addNarration(room, 'It works. You hear it move away, following the noise.');
         } else {
           addNarration(room, 'The sound draws more of Them. Wrong call.');
-          if (loseCandle(room, 'The temperature drops. A flame dies.', () => setTimeout(() => nextScene(room), 1500))) return;
+          loseCandle(room, 'The temperature drops. A flame dies.', () => setTimeout(() => nextScene(room), 1500)); return;
         }
         setTimeout(() => nextScene(room), 1500);
       });
@@ -1093,7 +1095,7 @@ function scene3_radio(room) {
     if (c === 0) {
       addNarration(room, 'The voice becomes a sound no human throat should make.');
       room.state.flags.radio_contact = true;
-      if (loseCandle(room, 'A candle sputters and dies as if blown out by the sound.', () => setTimeout(() => nextScene(room), 1500))) return;
+      loseCandle(room, 'A candle sputters and dies as if blown out by the sound.', () => setTimeout(() => nextScene(room), 1500)); return;
     } else if (c === 1) {
       addNarration(room, '\u201C\u2026They are not hunting, They are herding\u2026\u201D', 'dialogue');
       addNarration(room, 'The signal dies. But you learned something terrible.');
@@ -1113,7 +1115,7 @@ function scene4(room) {
   room.state.dicePool = Math.max(2, room.state.dicePool - 1);
   addNarration(room, 'SCENE IV \u2014 THE BETRAYAL', 'scene-title');
 
-  if (loseCandle(room, 'A candle burns to nothing. Just wax and memory.', () => scene4_content(room))) return;
+  loseCandle(room, 'A candle burns to nothing. Just wax and memory.', () => scene4_content(room)); return;
 }
 
 function scene4_content(room) {
@@ -1139,14 +1141,14 @@ function scene4_content(room) {
           } else {
             addNarration(room, `${betrayer.name} runs. You hear footsteps, then screaming.`);
             betrayer.alive = false;
-            if (loseCandle(room, 'The stolen lantern goes dark.', () => setTimeout(() => nextScene(room), 1500))) return;
+            loseCandle(room, 'The stolen lantern goes dark.', () => setTimeout(() => nextScene(room), 1500)); return;
           }
           setTimeout(() => nextScene(room), 1500);
         });
       } else if (c === 1) {
         addNarration(room, `You watch ${betrayer.name} go. You never hear the scream.`);
         betrayer.alive = false;
-        if (loseCandle(room, 'One less light in the world.', () => setTimeout(() => nextScene(room), 1500))) return;
+        loseCandle(room, 'One less light in the world.', () => setTimeout(() => nextScene(room), 1500)); return;
         setTimeout(() => nextScene(room), 1500);
       } else if (c === 2) {
         doAttempt(room, `Restrain ${betrayer.name}`, 1, 0, success => {
@@ -1156,7 +1158,7 @@ function scene4_content(room) {
           } else {
             addNarration(room, `${betrayer.name} pushes past and runs.`);
             betrayer.alive = false;
-            if (loseCandle(room, 'A flame lost in the scuffle.', () => setTimeout(() => nextScene(room), 1500))) return;
+            loseCandle(room, 'A flame lost in the scuffle.', () => setTimeout(() => nextScene(room), 1500)); return;
           }
           setTimeout(() => nextScene(room), 1500);
         });
@@ -1171,7 +1173,7 @@ function scene4_content(room) {
           } else {
             addNarration(room, 'The fear is bigger than the person. They run.');
             betrayer.alive = false;
-            if (loseCandle(room, 'Another flame consumed.', () => setTimeout(() => nextScene(room), 1500))) return;
+            loseCandle(room, 'Another flame consumed.', () => setTimeout(() => nextScene(room), 1500)); return;
           }
           setTimeout(() => nextScene(room), 1500);
         });
@@ -1187,7 +1189,7 @@ function scene5(room) {
   room.state.scene = 5;
   addNarration(room, 'SCENE V \u2014 THE DESPERATE HOUR', 'scene-title');
 
-  if (loseCandle(room, 'Time devours another flame.', () => scene5_content(room))) return;
+  loseCandle(room, 'Time devours another flame.', () => scene5_content(room)); return;
 }
 
 function scene5_content(room) {
@@ -1233,9 +1235,10 @@ function scene5_content(room) {
           room.state.flags.alternate_exit = true;
         } else {
           addNarration(room, 'Dead end after dead end.');
-          if (loseCandle(room, 'Panic eats light.', () => {
-            if (loseCandle(room, 'Despair eats more.', () => setTimeout(() => nextScene(room), 1500))) return;
-          })) return;
+          loseCandle(room, 'Panic eats light.', () => {
+            loseCandle(room, 'Despair eats more.', () => setTimeout(() => nextScene(room), 1500));
+          });
+          return;
         }
         setTimeout(() => nextScene(room), 1500);
       });
@@ -1252,7 +1255,7 @@ function scene5_content(room) {
             addNarration(room, `${sacrifice.name} throws themselves at the shadow. \u201CGO!\u201D`);
             sacrifice.alive = false;
           }
-          if (loseCandle(room, 'Light is consumed.', () => setTimeout(() => nextScene(room), 1500))) return;
+          loseCandle(room, 'Light is consumed.', () => setTimeout(() => nextScene(room), 1500)); return;
         }
         setTimeout(() => nextScene(room), 1500);
       });
@@ -1274,15 +1277,15 @@ function scene5_content(room) {
       startVote(room, 'What do you sacrifice?', opts, s => {
         if (s === 0) {
           addNarration(room, 'The lantern arcs, flame trailing. They turn. All of Them.');
-          if (loseCandle(room, 'The lantern shatters.', () => {
+          loseCandle(room, 'The lantern shatters.', () => {
             addNarration(room, 'But you\u2019re past them.');
             setTimeout(() => nextScene(room), 1500);
-          })) return;
+          }); return;
         } else if (s === 1 && living.length > 0) {
           const helper = living[0];
           addNarration(room, `${helper.name}: \u201CGo. Remember me.\u201D`);
           helper.alive = false;
-          if (loseCandle(room, 'Another light with a name goes out.', () => setTimeout(() => nextScene(room), 1500))) return;
+          loseCandle(room, 'Another light with a name goes out.', () => setTimeout(() => nextScene(room), 1500)); return;
         } else {
           // Apply gore and self_harm filter to blood sacrifice narration
           if (hasGore || hasSelfHarm) {
@@ -1307,7 +1310,7 @@ function scene6(room) {
 
   function burnDown() {
     if (room.state.candles > burnTarget) {
-      if (!loseCandle(room, 'The flames are dying. Faster now.', () => burnDown())) {}
+      loseCandle(room, 'The flames are dying. Faster now.', burnDown);
     } else {
       scene6_content(room);
     }
@@ -1328,7 +1331,7 @@ function scene6_content(room) {
       // Final candle burn
       function burnFinal() {
         if (room.state.candles > 0) {
-          if (!loseCandle(room, '...', () => setTimeout(burnFinal, 1000))) {}
+          loseCandle(room, '...', () => setTimeout(burnFinal, 1000));
         }
       }
       setTimeout(burnFinal, 2000);

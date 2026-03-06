@@ -217,6 +217,20 @@
     100% { transform: translateX(-50%) scaleX(1) rotate(0); }
   }
 
+  /* Mode tabs */
+  .mode-tab {
+    background: transparent; border: 1px solid #3a3020; color: var(--text-dim);
+    padding: 10px 20px; font-family: 'Cinzel', serif; font-size: 0.9em;
+    cursor: pointer; transition: all 0.3s; letter-spacing: 1px;
+  }
+  .mode-tab:first-child { border-radius: 6px 0 0 6px; }
+  .mode-tab:last-child { border-radius: 0 6px 6px 0; }
+  .mode-tab:hover { border-color: var(--flame); color: var(--text); }
+  .mode-tab.active {
+    background: #2a1a08; border-color: var(--flame); color: var(--bone);
+    box-shadow: 0 0 10px #ff6a0015;
+  }
+
   /* Title */
   .title-area { text-align: center; padding: 40px 0; }
   .title-area h1 {
@@ -489,28 +503,49 @@
       <div class="subtitle">A Tragic Multiplayer Horror Experience</div>
     </div>
     <div class="divider">&bull; &bull; &bull;</div>
-    <div class="input-group">
-      <label>Your Name</label>
-      <input type="text" id="player-name" class="text-input" placeholder="Enter your name..." maxlength="30">
+
+    <!-- Mode toggle tabs -->
+    <div id="mode-tabs" style="display:flex;gap:0;justify-content:center;margin-bottom:24px">
+      <button class="mode-tab active" data-mode="create" onclick="switchMode('create')">Create Lobby</button>
+      <button class="mode-tab" data-mode="join" onclick="switchMode('join')">Join Lobby</button>
+      <button class="mode-tab" data-mode="solo" onclick="switchMode('solo')">Solo Game</button>
     </div>
-    <div style="display:flex;gap:12px;margin-top:20px;justify-content:center;flex-wrap:wrap">
-      <button class="action-btn" onclick="createRoom()">CREATE GAME</button>
-      <button class="action-btn" onclick="showJoin()">JOIN GAME</button>
+
+    <!-- Create mode -->
+    <div id="mode-create" class="mode-panel">
+      <div class="input-group">
+        <label>Your Name</label>
+        <input type="text" id="player-name" class="text-input" placeholder="Enter your name..." maxlength="30">
+      </div>
+      <div style="text-align:center;margin-top:20px">
+        <button class="action-btn" onclick="createRoom()">CREATE GAME</button>
+      </div>
     </div>
-    <div id="join-area" style="display:none;margin-top:20px">
+
+    <!-- Join mode -->
+    <div id="mode-join" class="mode-panel" style="display:none">
+      <div class="input-group">
+        <label>Your Name</label>
+        <input type="text" id="player-name-join" class="text-input" placeholder="Enter your name..." maxlength="30">
+      </div>
       <div class="input-group">
         <label>Room Code</label>
         <input type="text" id="room-code-input" class="text-input" placeholder="XXXXX" maxlength="5" style="text-transform:uppercase;text-align:center;letter-spacing:6px;font-family:'Cinzel',serif;font-size:1.3em">
       </div>
       <div style="text-align:center;margin-top:12px">
-        <button class="action-btn" onclick="joinRoom()">JOIN</button>
+        <button class="action-btn" onclick="joinRoom()">JOIN GAME</button>
       </div>
     </div>
-    <div id="menu-error" class="error-msg" style="display:none"></div>
-    <div class="divider" style="margin-top:40px">&bull; &bull; &bull;</div>
-    <div style="text-align:center;margin-top:10px">
-      <a href="ten_candles.html" style="color:var(--text-dim);font-size:0.9em">Play Solo Instead</a>
+
+    <!-- Solo mode -->
+    <div id="mode-solo" class="mode-panel" style="display:none">
+      <div style="text-align:center">
+        <p style="color:var(--text-dim);margin-bottom:20px">Play alone with an AI Game Master. No server needed.</p>
+        <a href="ten_candles.html" class="action-btn" style="text-decoration:none;display:inline-block">BEGIN SOLO GAME</a>
+      </div>
     </div>
+
+    <div id="menu-error" class="error-msg" style="display:none"></div>
   </div>
 
   <div id="screen-lobby" class="screen" style="display:none">
@@ -754,9 +789,11 @@ document.getElementById('candle-ring').style.display = 'block';
 playLightingSequence();
 
 // --- Menu ---
-function showJoin() {
-  document.getElementById('join-area').style.display = 'block';
-  document.getElementById('room-code-input').focus();
+function switchMode(mode) {
+  document.querySelectorAll('.mode-tab').forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+  document.querySelectorAll('.mode-panel').forEach(p => p.style.display = 'none');
+  document.getElementById('mode-' + mode).style.display = 'block';
+  if (mode === 'join') document.getElementById('room-code-input').focus();
 }
 
 function showError(msg) {
@@ -773,7 +810,7 @@ function createRoom() {
 }
 
 function joinRoom() {
-  const name = document.getElementById('player-name').value.trim();
+  const name = document.getElementById('player-name-join').value.trim();
   const code = document.getElementById('room-code-input').value.trim().toUpperCase();
   if (!name) { showError('Enter your name first.'); return; }
   if (!code || code.length < 5) { showError('Enter a valid room code.'); return; }

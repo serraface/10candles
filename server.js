@@ -64,8 +64,12 @@ function createRoom(hostId, hostName) {
       activePlayerId: null, // for turn-based moments
       narrativeLog: [],
       dicePool: 6,
+      darknessDice: 4,
       sceneList: [],
       sceneIndex: 0,
+      truths: [],
+      lastActorId: null,
+      candleLostThisScene: false,
     },
     turnIndex: 0,
     createdAt: Date.now(),
@@ -82,6 +86,8 @@ function addPlayer(room, socketId, name) {
     ready: false,
     connected: true,
     hopeDice: 2,
+    pocketItems: '',
+    alive: true,
   });
 }
 
@@ -93,12 +99,16 @@ function getPlayersArray(room) {
     ready: p.ready,
     connected: p.connected,
     hopeDice: p.hopeDice,
+    pocketItems: p.pocketItems || '',
+    alive: p.alive !== false,
     isHost: p.id === room.hostId,
   }));
 }
 
 function broadcastState(room) {
   const players = getPlayersArray(room);
+  // Compute darkness dice
+  room.state.darknessDice = Math.max(0, 10 - room.state.dicePool);
   io.to(room.code).emit('room_state', {
     code: room.code,
     players,
@@ -108,6 +118,13 @@ function broadcastState(room) {
       votes: Object.fromEntries(room.state.votes),
       voteCount: room.state.votes.size,
       totalPlayers: room.players.size,
+      darknessDice: room.state.darknessDice,
+      npcs: (room.state.npcs || []).map(n => ({
+        name: n.name,
+        desc: n.desc,
+        alive: n.alive,
+        items: n.items || '',
+      })),
     },
   });
 }
@@ -117,10 +134,14 @@ const SCENARIOS = {
   the_hospital: {
     name: "The Last Ward",
     intro: [
-      "St. Albans Hospital. Three floors of concrete and flickering emergency lights.",
-      "The backup generator has maybe six hours left. The ground floor is overrun\u2014you can hear Them down there, that wet scraping sound They make.",
-      "You and a handful of survivors are barricaded on the third floor.",
-      "Someone on the radio said there\u2019s an evacuation point at the harbor, twelve blocks north. Twelve blocks of pure darkness."
+      "St. Albans Hospital. Three floors of concrete and flickering emergency lights. The kind of building that was never meant to be beautiful\u2014just functional, just strong enough to hold the sick and the dying. Now it holds something else.",
+      "It started three days ago. The sky went dark at noon\u2014not clouds, not an eclipse, but a darkness that fell like a curtain and never rose. Radio stations dissolved into static. The last broadcast was a woman\u2019s voice saying \u201Cdon\u2019t go outside\u201D before the signal became inhuman.",
+      "The backup generator has maybe six hours left. You can hear it humming two floors below\u2014a mechanical heartbeat counting down to silence. When it dies, the magnetic locks release. When the doors open, They come up.",
+      "You and a handful of survivors are barricaded on the third floor. The psych ward\u2014padded rooms and reinforced doors designed to keep people in. Now they keep things out.",
+      "The ground floor is overrun. You can hear Them\u2014that wet scraping sound, like meat dragged across linoleum. They circle the lobby like sharks. Sometimes they stop. Sometimes they look up.",
+      "Patient files scatter the floor. The vending machines are smashed open\u2014candy bars rationed now. The water runs but tastes of copper and something wrong.",
+      "The stairwell to the second floor is your only way down. The elevators are death traps\u2014one stuck between floors, a rectangle of perfect darkness that breathes cold air.",
+      "Someone on the radio said there\u2019s an evacuation point at the harbor, twelve blocks north. Twelve blocks of pure darkness. You don\u2019t know if it\u2019s real. But staying here is dying slowly."
     ],
     npcs: [
       { name: "Dr. Rivas", desc: "a surgeon with steady hands and haunted eyes", alive: true, trust: 1 },
@@ -131,10 +152,13 @@ const SCENARIOS = {
   the_woods: {
     name: "The Ranger Station",
     intro: [
-      "Blackpine National Forest. The ranger station was supposed to be safe\u2014thick walls, supplies, a radio tower.",
-      "But the radio\u2019s been dead for two days and last night something tore the door off Cabin 4.",
-      "There\u2019s a fire road that leads down to the highway, maybe three miles. A truck with half a tank of gas sits in the lot.",
-      "The tree line is close. Too close. And the spaces between the trunks are darker than they should be."
+      "Blackpine National Forest. Sixty thousand acres of old-growth pine. The ranger station sits at the end of a fire road\u2014thick walls, small windows, built by people who understood the forest is not your friend.",
+      "Three days ago, the sun went out. The last radio transmission was a ranger two valleys over, saying the trees were moving. Then static. Then a sound like wood splintering that went on for a very long time.",
+      "Last night, something tore the door off Cabin 4. Not broke\u2014tore. The hinges ripped clean. Whatever did it left no tracks.",
+      "Supplies are running low. The well water has gone dark. The animals are gone\u2014no birds, no insects. The forest has been emptied of everything that knows how to run.",
+      "There\u2019s a fire road to the highway, maybe three miles. A truck with half a tank sits in the lot. Half a tank might reach the nearest town. If the town still exists.",
+      "The tree line is too close. The shadows between trunks are darker than any shadow has a right to be. At night you can hear Them\u2014a rustling from everywhere at once, as if the forest itself is rearranging.",
+      "You can\u2019t stay. The walls aren\u2019t thick enough, and every night the sounds get closer. Three miles of fire road through a forest that no longer belongs to anything human."
     ],
     npcs: [
       { name: "Hale", desc: "the old ranger, one arm in a sling", alive: true, trust: 1 },
@@ -145,10 +169,12 @@ const SCENARIOS = {
   the_bunker: {
     name: "The Underground",
     intro: [
-      "An old Cold War bunker beneath a government building. Sealed. Safe.",
-      "Or it was, until the lights started dying one by one.",
-      "There are seventeen of you down here, but the air recycler is failing and the food ran out yesterday.",
-      "The only way out is up\u2014through three levels of corridors where the emergency lighting has already gone dark. Something got in. You can hear it breathing in the walls."
+      "Federal Continuity Facility 7. A Cold War bunker three hundred feet underground\u2014six-foot concrete walls, independent air supply. It was never meant to be opened again.",
+      "Seventeen of you made it through the blast doors before they sealed. The lights started dying on day three\u2014not burning out, dying. Level 4 went first. Then Level 3.",
+      "The air recycler is failing. CO2 levels climbing. Every breath feels like drinking through a narrowing straw. The food ran out yesterday.",
+      "Something got in. Every entrance was designed to withstand a nuclear strike. But you can hear it breathing in the walls\u2014a low rhythmic pulse you feel in your fillings.",
+      "Some went to Level 3 to check the generators. They didn\u2019t come back. Their flashlights were found at the stairwell door, still on, pointed at the wall.",
+      "The way out is up\u2014three levels of corridors, two blast doors, one emergency ladder to the surface. You cannot stay. The air will kill you before whatever is in the walls does."
     ],
     npcs: [
       { name: "Colonel Voss", desc: "military, used to giving orders no one follows anymore", alive: true, trust: 1 },
@@ -159,10 +185,13 @@ const SCENARIOS = {
   the_ship: {
     name: "The Iron Casket",
     intro: [
-      "A cargo ship adrift in a black ocean. The engines died three days ago.",
-      "Something is in the water — and something else is in the hold.",
-      "The emergency raft fits four. There are seven of you.",
-      "The waves sound wrong. Like breathing."
+      "The MV Carrion. Three hundred meters of rusted steel, adrift in a black ocean. She was carrying grain across the Atlantic when the sky went dark\u2014a thousand miles from any coast.",
+      "The engines stopped two days ago. The fuel is there, the mechanics are sound. The engines simply will not turn, as if the ship has decided it is finished moving.",
+      "The radio is static. The operator locked the radio room after the static started answering back\u2014not words, a sound no radio should make.",
+      "The crew has been disappearing. Twenty-two when the dark came. Fifteen by the second night. No bodies. Bunks found empty, still warm.",
+      "The lower decks are flooding\u2014not from a breach. The water rises through sealed hatches. Something moves in it.",
+      "The ocean is black and impossibly still. The ship drifts in slow circles like a leaf in a drain.",
+      "The lifeboats are on the main deck, four levels up. You can hear things up there. Footsteps too heavy to be human. The water rises an inch every hour."
     ],
     npcs: [
       { name: "First Mate Okoro", desc: "steady but hiding something", alive: true, trust: 1 },
@@ -173,10 +202,13 @@ const SCENARIOS = {
   the_school: {
     name: "The Last Bell",
     intro: [
-      "An elementary school. You came for the supplies — canned food in the cafeteria, first aid in the nurse\u2019s office.",
-      "But the doors locked behind you and the PA system keeps crackling with a voice that isn\u2019t human.",
-      "The windows are painted black from the outside.",
-      "Something is here with you. Between the classrooms. In the halls."
+      "Westfield High School. Built in the optimistic sixties, full of trophy cases and fading photographs. When the dark came, it became a shelter. The gymnasium filled with families. For two days it almost worked.",
+      "Then the power died and the magnetic locks engaged. Every exterior door sealed. The override panel is in the dark main office.",
+      "The gymnasium is half-empty. Families simply gone\u2014bedrolls abandoned, no sign of where they went. The remaining huddle together, flashlights pointing outward.",
+      "Something is in the hallways. The PA crackles at random. Between the words, lockers opening and closing, one by one, getting closer.",
+      "The cafeteria has food but it\u2019s past the west corridor where the sounds are loudest.",
+      "The janitor says there\u2019s a way out through the old boiler room in the basement. A maintenance tunnel to the storm drains, surfacing three blocks east.",
+      "The basement stairs are behind the auditorium. The auditorium has been dark since day one. The temperature around its doors is ten degrees colder than anywhere else. The boiler room is your only way out."
     ],
     npcs: [
       { name: "Officer Tate", desc: "off-duty cop, out of ammo", alive: true, trust: 1 },
@@ -187,10 +219,16 @@ const SCENARIOS = {
   the_subway: {
     name: "The Last Stop",
     intro: [
-      "Line 6, somewhere between stations. The train stopped twenty minutes ago.",
-      "The lights in the next car went out, then the one after that. Something is moving car by car toward you.",
-      "The emergency exit leads to the tunnels. The tunnels lead to the dark.",
-      "You can hear Them in the walls of the tunnel, tapping."
+      "The 2:15 AM express on the Red Line. You boarded at Central Station along with a handful of other late-night travelers\u2014shift workers, insomniacs, the lonely and the lost. The kind of people who ride trains when the rest of the world is sleeping. The doors closed. The train moved. And then the world ended.",
+      "It happened between stations. One moment the tunnel lights were strobing past the windows in their familiar rhythm. The next\u2014nothing. The train lurched, brakes screaming, and stopped. The overhead lights died. The emergency strips flickered on, painting everything in a thin blue glow that made the other passengers look like ghosts.",
+      "The driver\u2019s cabin is empty. Not just unmanned\u2014empty. The seat is warm. The coffee in the holder is still steaming. But the driver is gone, and the door to the cabin was locked from the inside. The intercom repeats one word on a loop, the driver\u2019s last broadcast: \u2018Stay.\u2019 Over and over. \u2018Stay. Stay. Stay.\u2019 The voice sounds less human each time.",
+      "There are eight cars. You\u2019re in the fourth. The doors between cars are manual\u2014heavy metal handles that take both hands to pull. Through the scratched glass of the rear door, you can see into Car 5. The lights are out. Through the window of Car 5, you can see into Car 6. Something is in Car 6. You can\u2019t make out what it is, but it\u2019s moving. Slowly. Methodically. Car by car, it\u2019s coming forward.",
+      "The passengers in your car number seven. Some are sleeping\u2014or were sleeping before the stop. Others are awake, phones dead, staring at the windows that show nothing but their own reflections and the black tunnel wall inches beyond the glass. No one is talking. The silence is so total you can hear the electrical hum of the third rail beneath the floor.",
+      "The third rail is still live. The power is on, but the train won\u2019t move and the lights won\u2019t work. Driver Alexei\u2019s last words over the intercom echo in your mind\u2014everything reads normal. The system is functional. The train is simply refusing to go, like a horse that smells something wrong ahead.",
+      "Through the windows you can see the tunnel walls\u2014grimy tile, old advertisements for shows that closed years ago, decades of soot and grime. And something else. Writing on the walls that wasn\u2019t there before. Not graffiti\u2014it\u2019s too precise, too deliberate. Letters carved into the tile: THEY WERE HERE BEFORE THE TRAINS.",
+      "The emergency exit is on the roof of each car\u2014a hatch that opens onto the tunnel. The next station is half a mile ahead. Half a mile of subway tunnel, three feet of clearance on either side of the train, the third rail humming with enough electricity to kill you instantly if you step wrong. Half a mile of absolute, unbroken dark.",
+      "Nurse Priya has been tending to the injured since the stop. Old Man Harlan sits perfectly still, head tilted\u2014blind, but listening. He says he can hear Them. In the walls. In the dark between the cars. Tapping.",
+      "You can hear it now. From Car 5. The sound of the connecting door being tested. A slow, deliberate pressure on the handle, as if whatever is on the other side is learning how doors work. You have minutes. Maybe less."
     ],
     npcs: [
       { name: "Driver Alexei", desc: "locked in the cab, talking through the intercom", alive: true, trust: 1 },
@@ -201,10 +239,16 @@ const SCENARIOS = {
   the_church: {
     name: "The Congregation",
     intro: [
-      "St. Michael\u2019s Cathedral. The stained glass held Them back for three days — something about the colored light.",
-      "But the glass is cracking. When the last window breaks, the dark comes in.",
-      "The catacombs beneath might lead out — or deeper in.",
-      "Father Brennan says the glass was blessed. Sister Ana says it doesn\u2019t matter why it works, only that it\u2019s failing."
+      "St. Lazarus Cathedral. Built in 1847 on the bones of an older church, which was built on the foundation of something older still. The stonework goes down further than the architects intended, deeper than the city records explain. The vaulted ceiling rises sixty feet above the nave, and in the candlelight the painted angels on the ceiling seem to breathe.",
+      "When the dark came, people fled to the cathedral. Something about the stained glass\u2014the colored light it cast\u2014held Them back. Red, blue, gold, green\u2014the light fell in patterns across the stone floor, and wherever the colored light touched, the darkness would not enter. For three days, St. Lazarus was a fortress of glass and faith.",
+      "But now the glass is cracking. You can hear it in the silence between prayers\u2014tiny fractures spreading through the lead frames like whispers, like the glass itself is being pulled apart from both sides. Each crack lets in a sliver of something darker than night. The colored light patterns on the floor are shrinking, the safe zones contracting hour by hour.",
+      "The congregation has dwindled. Sixty people on the first day. Forty on the second. Now a handful remain. The rest left\u2014through the front doors, into the dark, without explanation, without farewell. They stood up, one by one, and walked out as if answering a call only they could hear. No one tried to stop them after the first few. The ones who tried to stop them didn\u2019t come back either.",
+      "Father Brennan stopped speaking two days ago. The priest who gave sermons that could make hardened men weep, who could quote scripture from memory for hours, has gone silent. He sits in the front pew, staring at the rose window above the altar. His lips move but no sound comes out. His eyes track the cracks as they spread.",
+      "The cathedral is vast and cold. Stone absorbs the chill and holds it. Your breath fogs in the candlelight. The pews stretch in rows like ribs, and the aisle between them feels like the throat of something enormous. The organ pipes rise in silver columns along the back wall, and sometimes they hum without wind\u2014a low, sustained note that you feel in your sternum.",
+      "Candles are everywhere. Hundreds of them, lit by the congregation over the past three days\u2014votive candles, altar candles, taper candles raided from the sacristy. They line the aisles, crowd the altar, cluster in the alcoves beneath the saints. The wax pools and drips and hardens into strange formations. The flames lean, all of them, toward the rose window, as if drawn by what waits beyond the glass.",
+      "The catacombs beneath the cathedral are the only way out. Sister Ana has the keys\u2014a ring of iron keys so old they look like they belong in a museum. The catacombs connect to tunnels that predate the church, that predate the city, that run beneath the streets to a surface exit three blocks east. No one knows what\u2019s down there. The church records mention the tunnels exactly once, in a margin note from 1903: \u2018Sealed. Do not reopen.\u2019",
+      "The holy water in the font has gone black. Not muddy, not stagnant\u2014black, like ink, like the water has absorbed something from the air. Deacon Wells tested it: it\u2019s still water. It\u2019s just that whatever made it holy has left.",
+      "A crack runs through the center of the rose window now. When the wind blows, the glass flexes and you can hear it\u2014a sound like ice breaking on a frozen lake. When that window falls, the colored light dies. When the light dies, They come in. You have hours. Maybe less."
     ],
     npcs: [
       { name: "Father Brennan", desc: "faith shaken but unbroken", alive: true, trust: 1 },
@@ -215,10 +259,16 @@ const SCENARIOS = {
   the_lighthouse: {
     name: "The Beacon",
     intro: [
-      "The lighthouse still works. One generator, one bulb, one beam cutting the dark.",
-      "Survivors have been following the light here for days. But the fuel is almost gone.",
-      "They gather thicker at the edges of the beam each night.",
-      "When the light dies, so does hope."
+      "Ashmore Point Lighthouse. A hundred and forty feet of whitewashed stone perched on a cliff above the North Atlantic, built in 1891 by engineers who believed that human light could tame the darkness of the sea. For a hundred and thirty years, they were right.",
+      "When the dark came, the lighthouse was already lit. Keeper Maren had the lamp running\u2014a modern halogen replacement for the original Fresnel lens, bright enough to be seen twenty miles out to sea. That circle of light became the only safe ground for miles. The dark stopped at its edge like a tide meeting a seawall.",
+      "Survivors came. Scrambling up the cliff path in ones and twos, drawn to the only light left in a lightless world. Fishermen, tourists, a soldier with an injured leg. Twenty-three people crowded into a lighthouse built for three.",
+      "That was five days ago. The fuel is almost gone. Keeper Maren measures it obsessively\u2014a dipstick into the tank every hour, marking the level on the wall with a pencil. The marks are getting closer together. The lamp drinks fuel faster now, as if the darkness is thicker, as if it takes more light to hold back what was always there.",
+      "When the lamp dies, so does the circle. The safe zone around the base\u2014a ring of light maybe two hundred feet in diameter\u2014will contract and vanish. And They are waiting for exactly that.",
+      "They gather at the edge of the light every night. More each time. You can\u2019t see Them clearly\u2014They exist in the space between light and dark, in the blur at the boundary where your eyes can\u2019t quite focus. But you can count the shapes. Seven the first night. Fourteen the second. Last night, you stopped counting at forty.",
+      "Zara arrived yesterday and won\u2019t say what she saw on the way here. The ocean has changed. The tides don\u2019t follow the moon anymore\u2014they follow something else, something deeper. The water rises when it shouldn\u2019t and falls when it shouldn\u2019t and sometimes it stands perfectly still, mirror-flat, reflecting a sky that has no stars. Things surface at night. Things too large to be whales and too deliberate to be currents.",
+      "A boat is visible on the rocks below\u2014a fishing trawler, run aground during the first night. The hull is breached on the port side but the damage might be above the waterline. If it floats, it has fuel. If it has fuel, it could reach the mainland. If the mainland still exists.",
+      "The path down the cliff is exposed. Two hundred steps carved into the rock face, with a rusted chain railing and a drop of eighty feet to the surf below. The path is outside the light circle for most of its length. You would be in the dark for four, maybe five minutes. Long enough.",
+      "The lamp flickers as if it knows. Keeper Maren talks to it\u2014soothes it, encourages it, promises it more fuel that doesn\u2019t exist. Corporal Jin\u2019s radio crackles with static that almost sounds like voices. The old keeper has been here longer than anyone alive, and she says the lighthouse has a soul. Right now, that soul is dying. And when it goes, so does the last bright place on earth."
     ],
     npcs: [
       { name: "Keeper Maren", desc: "elderly, knows the light is failing", alive: true, trust: 1 },
@@ -227,6 +277,66 @@ const SCENARIOS = {
     ]
   }
 };
+
+// ===== ATMOSPHERIC SETTING LINES =====
+function getAtmosphereLines(scenarioKey) {
+  const atmosphereMap = {
+    the_hospital: [
+      'The fluorescent lights flicker overhead, casting everything in a sickly yellow pallor.',
+      'The smell of antiseptic can\'t quite mask something else\u2014something copper-sweet and wrong.',
+      'Every few seconds, a sound echoes from below. Rhythmic. Deliberate.',
+      'The elevator doors at the end of the hall stand open. The shaft beyond is pure black.'
+    ],
+    the_woods: [
+      'The canopy above is so thick that even before the dark came, this place never saw full sunlight.',
+      'Pine needles crunch underfoot. Every step sounds impossibly loud.',
+      'Something has been marking the trees. Long vertical scratches, too high up for any animal you know.',
+      'The wind dies. In the stillness, you can hear the forest breathing.'
+    ],
+    the_bunker: [
+      'The concrete walls sweat with condensation. The air tastes recycled, stale, borrowed.',
+      'Somewhere behind the walls, pipes groan like something trying to speak.',
+      'The emergency strip lighting paints everything in a dim red that makes it hard to tell shadow from substance.',
+      'A door at the end of the corridor hangs ajar. You closed it an hour ago.'
+    ],
+    the_ship: [
+      'The deck tilts and groans. Metal on metal, like the ship is trying to pull itself apart.',
+      'Salt spray stings your face. The ocean beyond the railing is a void\u2014no moon, no stars, no horizon.',
+      'Something bumps against the hull from below. Slow. Testing.',
+      'The navigation instruments spin uselessly. Wherever you are, the maps don\'t agree.'
+    ],
+    the_school: [
+      'Crayon drawings line the hallways. In the dim light, the stick figures seem to watch you pass.',
+      'A clock on the wall ticks backward. You try not to think about what that means.',
+      'The PA system crackles with static at irregular intervals. Sometimes you think you hear words.',
+      'Locker doors hang open like mouths. The darkness inside each one is absolute.'
+    ],
+    the_subway: [
+      'The tunnel stretches in both directions, identical, endless, swallowed by dark.',
+      'Water drips from the ceiling in a rhythm that almost sounds intentional.',
+      'The third rail still hums. The power is on, but the lights are not. That should be impossible.',
+      'Graffiti on the tunnel wall reads: THEY WERE HERE BEFORE THE TRAINS.'
+    ],
+    the_church: [
+      'Candlelight plays across the vaulted ceiling, making the painted saints seem to move.',
+      'The pipe organ groans softly, though no one sits at the keys.',
+      'Cracks spider across the stained glass. Each one lets in a sliver of something darker than night.',
+      'The holy water in the font has gone still and black as ink.'
+    ],
+    the_lighthouse: [
+      'The beam sweeps the dark in slow circles. Each rotation reveals less than the last.',
+      'Salt has crusted on every surface. The walls weep with moisture.',
+      'From the gallery, you can see the shoreline\u2014or where it used to be. The water has risen.',
+      'The foghorn sounds on its own. The note it plays is wrong. Discordant. Hungry.'
+    ]
+  };
+  const fallback = [
+    'The air feels heavy. Charged. Like the moment before a storm that never breaks.',
+    'Shadows pool in the corners, deeper than they should be. You avoid looking at them directly.',
+    'Someone\u2019s breath catches. No one speaks. The silence fills the space between heartbeats.'
+  ];
+  return atmosphereMap[scenarioKey] || fallback;
+}
 
 // ===== RANDOM SCENARIO GENERATOR =====
 function generateRandomScenario(triggers) {
@@ -362,26 +472,354 @@ function addNarration(room, text, cls = '') {
   io.to(room.code).emit('narration', { text, cls });
 }
 
+// ===== SCENE CONTINUATION SYSTEM =====
+// When a dice roll succeeds, the scene continues with more encounters
+// Only a failed roll (loseCandle) advances to the next scene
+function continueCurrentScene(room) {
+  if (!room._sceneEncounterIdx) room._sceneEncounterIdx = 0;
+  room._sceneEncounterIdx++;
+  const k = room.settings.scenario || 'the_bunker';
+  const living = livingNpcs(room);
+  const idx = (room._sceneEncounterIdx - 1) % 5;
+
+  const narration = getServerEncounterNarration(k, idx, living);
+  narration.forEach(line => addNarration(room, line));
+
+  // Weave in a truth reference if available
+  if (room.state.truths.length > 0 && Math.random() < 0.5) {
+    const t = room.state.truths[Math.floor(Math.random() * room.state.truths.length)];
+    const truthLines = [
+      `The truth spoken earlier echoes: \u201C${t.text}\u201D It anchors you in the dark.`,
+      `A voice in the back of your mind: \u201C${t.text}\u201D True then. True now.`,
+      `\u201C${t.text}\u201D \u2014 the words surface unbidden, heavier than when they were first spoken.`,
+    ];
+    addNarration(room, truthLines[Math.floor(Math.random() * truthLines.length)]);
+  }
+
+  const encounter = getServerEncounterContent(idx, living);
+  // Randomize: pick 4-5 choices from the pool, shuffle order
+  const allChoices = encounter.choices.slice();
+  const allActions = encounter.actions.slice();
+  const numToShow = Math.min(allChoices.length, 4 + Math.floor(Math.random() * 2));
+  const indices = allChoices.map((_, i) => i);
+  for (let i = indices.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [indices[i], indices[j]] = [indices[j], indices[i]];
+  }
+  const picked = indices.slice(0, numToShow);
+  const shuffledChoices = picked.map(i => allChoices[i]);
+  const shuffledActions = picked.map(i => allActions[i]);
+
+  startVote(room, 'What do you do?', shuffledChoices, (c) => {
+    addNarration(room, shuffledActions[c] || shuffledActions[0]);
+    doAttempt(room, shuffledChoices[c], 1, 0, (success) => {
+      if (success) {
+        addNarration(room, encounter.success[c % encounter.success.length]);
+        continueCurrentScene(room);
+      } else {
+        addNarration(room, encounter.fail[c % encounter.fail.length]);
+        loseCandle(room, encounter.candleMsg, () => nextScene(room));
+      }
+    });
+  });
+}
+
+function getServerEncounterNarration(k, idx, living) {
+  const npcName = living.length > 0 ? living[0].name : null;
+
+  if (idx === 0) {
+    if (k === 'the_hospital') return [
+      'The corridor ahead is blocked\u2014a gurney wedged at an angle. The floor is wet with something dark.',
+      'You can hear water running somewhere. The sound is rhythmic. Almost deliberate.'
+    ];
+    if (k === 'the_woods') return [
+      'A tree has fallen across the path\u2014sheared clean, as if something enormous bit through it.',
+      'The undergrowth beyond is thick and woven tight. The forest doesn\u2019t want you to go this way.'
+    ];
+    if (k === 'the_bunker') return [
+      'A bulkhead ahead has been sealed\u2014the wheel lock frozen with rust. Frost patterns spread across the surface.',
+      'The air coming through the seams smells different. Colder. Older.'
+    ];
+    if (k === 'the_ship') return [
+      'The passage ahead is ankle-deep in dark water. Something clanks rhythmically in the depths below.',
+      'The ship groans around you. A door ahead swings on its hinges with the rhythm of something breathing.'
+    ];
+    if (k === 'the_church') return [
+      'A pew has been dragged across the nave. The wood is scored with deep gouges\u2014something with claws dragged this here.',
+      'Beyond the barricade, the altar candles have melted into strange shapes. Faces, almost.'
+    ];
+    if (k === 'the_lighthouse') return [
+      'The spiral staircase ahead is missing three steps. The wind howls up through the gap.',
+      'Salt spray coats every surface. The metal railing is slick and treacherous.'
+    ];
+    return [
+      'The way ahead narrows. Debris blocks the path\u2014fragments of a world that was.',
+      'The air changes. Thicker. Heavier. The dark doesn\u2019t want you to reach what\u2019s ahead.'
+    ];
+  }
+
+  if (idx === 1) {
+    if (k === 'the_hospital') return [
+      'A presence in the room to your left. Through the ajar door, a shape. Standing. Still.',
+      npcName ? `${npcName} grabs someone\u2019s arm. \u201CDon\u2019t look at it. If you look at it, it knows.\u201D` : 'Every instinct screams not to look directly at it.'
+    ];
+    if (k === 'the_woods') return [
+      'Between the trees, something watches. The bark of the nearest pine ripples with the suggestion of a face.',
+      npcName ? `${npcName} points at the ground. Footprints. Too many toes.` : 'Footprints in the mud. Too many toes. Going in every direction at once.'
+    ];
+    if (k === 'the_bunker') return [
+      'The security camera in the corner moves. Tracks you. The red light is on.',
+      npcName ? `${npcName} freezes. \u201CThe shadows are wrong.\u201D And they\u2019re right.` : 'Your shadows are pointing toward the light source, not away from it.'
+    ];
+    if (k === 'the_ship') return [
+      'Through a porthole, something looks in. The porthole faces an interior corridor. But something is on the other side.',
+      npcName ? `${npcName} stares at the ceiling. Something scrapes across the deck overhead.` : 'Something scrapes across the deck overhead. Following your path exactly.'
+    ];
+    return [
+      'The darkness shifts. Something in the dark has noticed you.',
+      'You can feel eyes on you. Not human eyes. Something older, colder, more patient.'
+    ];
+  }
+
+  if (idx === 2) {
+    if (k === 'the_hospital') return [
+      'The only way forward is through the surgical wing. The double doors are smeared with handprints.',
+      'Surgical instruments litter the floor. The operating tables are empty, but the restraints are buckled.'
+    ];
+    if (k === 'the_woods') return [
+      'A ravine cuts across the trail. The bottom is lost in darkness.',
+      'A fallen log bridges the gap, slick with moss. It bows under your weight when you test it.'
+    ];
+    if (k === 'the_bunker') return [
+      'The ventilation shaft is the only way through. Barely wide enough for one person.',
+      'Halfway through, the shaft branches. Both directions smell wrong.'
+    ];
+    if (k === 'the_ship') return [
+      'The next compartment is flooded to chest height. The water is black and perfectly still.',
+      'You\u2019ll have to wade through. Your light will be above the water. You will not be.'
+    ];
+    return [
+      'The path ahead demands effort, courage, or luck. The way is treacherous.',
+      'Every step forward is earned. The environment itself seems designed to stop you.'
+    ];
+  }
+
+  if (idx === 3) {
+    if (npcName) return [
+      `${npcName} stops. Their breathing is wrong\u2014too fast, too shallow.`,
+      `\u201CTell me we\u2019re going to make it,\u201D ${npcName} says. Not with hope\u2014with desperation.`
+    ];
+    return [
+      'Exhaustion pulls at the group like an undertow. The thought of stopping gets louder.',
+      'But there\u2019s still fire in your hands. Not yet. Not while the flame holds.'
+    ];
+  }
+
+  // idx === 4
+  if (k === 'the_hospital') return [
+    'A door slams behind you. Then another. A chain of slamming doors racing toward you.',
+    'The sound stops one door away. Silence. Then the handle turns.'
+  ];
+  if (k === 'the_woods') return [
+    'The ground changes. Springy, organic, warm. The forest floor is breathing.',
+    'A low frequency rises from the earth. You feel it in your chest. The trees lean in.'
+  ];
+  if (k === 'the_bunker') return [
+    'The lights blaze to life for exactly three seconds. You see what\u2019s on the ceiling.',
+    'Then darkness again. But now you know what\u2019s there.'
+  ];
+  if (k === 'the_ship') return [
+    'The ship lurches. Something massive strikes the hull. The floor tilts.',
+    'Emergency klaxons blare once, then silence. The angle is different now.'
+  ];
+  return [
+    'It comes fast. A rush of cold air, and suddenly They are close. Closer than ever.',
+    'For one frozen moment, you are face to face with the dark itself.'
+  ];
+}
+
+function getServerEncounterContent(idx, living) {
+  const npcName = living.length > 0 ? living[0].name : null;
+
+  if (idx === 0) {
+    return {
+      choices: [
+        'Find a way around the obstruction.',
+        'Clear the path by force.',
+        'Look for something useful in the debris.',
+        'Move through carefully and quietly.',
+        npcName ? `Have ${npcName} help clear it.` : 'Search for another route entirely.'
+      ],
+      actions: [
+        'Searching for an alternate route...',
+        'Brute force. Sometimes the only way through is through.',
+        'Picking through the wreckage for anything useful.',
+        'Slow. Deliberate. Each step placed with care.',
+        npcName ? `Working together with ${npcName} at the obstruction.` : 'Doubling back, looking for any opening.'
+      ],
+      success: [
+        'A gap. Tight, but passable. You squeeze through.',
+        'The obstruction gives way. The path is clear, for now.',
+        'Something useful found. Small victories in the dark.',
+        'Through without disturbing a thing. Like ghosts.',
+        'The way forward reveals itself. Not safe\u2014but passable.'
+      ],
+      fail: [
+        'Dead end. The detour costs precious time.',
+        'The noise echoes. You\u2019ve announced yourselves.',
+        'Nothing useful. The dark picked this place clean.',
+        'A misstep. Something crashes. The sound carries far.',
+        'It doesn\u2019t work. And the effort draws attention.'
+      ],
+      candleMsg: 'The struggle costs a flame.'
+    };
+  }
+
+  if (idx === 1) {
+    return {
+      choices: [
+        'Don\u2019t look. Keep moving.',
+        'Hold up your light. Let it see you.',
+        'Go absolutely still.',
+        'Circle wide around it.',
+        'Speak to it. Words are all you have.'
+      ],
+      actions: [
+        'Eyes forward. Don\u2019t acknowledge it.',
+        'Raising the flame like a shield.',
+        'Freezing. Every muscle locked.',
+        'A wide arc around the presence.',
+        'Words cut the silence. Primal. Desperate.'
+      ],
+      success: [
+        'It lets you pass. Not escape\u2014permission. The distinction matters.',
+        'The light pushes it back. Not far. But enough.',
+        'An eternity of stillness. Then the presence withdraws.',
+        'The detour works. Its attention slides away.',
+        'Something shifts in the darkness\u2014not retreat, but recognition.'
+      ],
+      fail: [
+        'It moves. Faster than anything that size should move.',
+        'The light gutters. The presence surges forward.',
+        'A gasp betrays you. It turns.',
+        'The wide path leads closer. It was herding you.',
+        'Your voice cracks. The silence that follows is predatory.'
+      ],
+      candleMsg: 'The watcher claims a flame as tribute.'
+    };
+  }
+
+  if (idx === 2) {
+    return {
+      choices: [
+        'Cross carefully, testing every step.',
+        'Move fast\u2014speed is safer than caution.',
+        'Find another way across.',
+        'Secure a path for everyone.',
+        'Close your eyes and trust instinct.'
+      ],
+      actions: [
+        'One step. Then another. Each a negotiation with fate.',
+        'No time to think. Just run.',
+        'There must be another way.',
+        'Going first, marking the safe path.',
+        'Eyes closed. In the dark behind your lids, the darkness is the same.'
+      ],
+      success: [
+        'Across. Hands shaking, but on the other side.',
+        'Speed saves you. The passage shifts behind you.',
+        'The longer route opens up\u2014harder, but safer.',
+        'The path holds. A small miracle.',
+        'Instinct guides true. Your body knows what your mind can\u2019t process.'
+      ],
+      fail: [
+        'The passage shifts beneath you. Something gives way.',
+        'Too fast. Something critical missed.',
+        'The alternate route leads somewhere worse.',
+        'The path fails halfway across.',
+        'Instincts scream too late.'
+      ],
+      candleMsg: 'A flame is lost in the crossing.'
+    };
+  }
+
+  if (idx === 3) {
+    return {
+      choices: [
+        'Offer words of comfort.',
+        'Share a truth. Something real.',
+        'Push forward. Stopping means never starting.',
+        'Let the moment pass in silence.',
+        'Channel the pain into purpose.'
+      ],
+      actions: [
+        'Speaking softly. Words small but real.',
+        'Saying something true. Something never said aloud.',
+        'No time for this. Keep moving.',
+        'Waiting. The dark waits too.',
+        'Pain becomes fuel.'
+      ],
+      success: [
+        'Something loosens. Not hope\u2014but the absence of despair.',
+        'The truth hangs between you like a lifeline.',
+        'Forward momentum carries past the breaking point.',
+        'The silence becomes shared. A moment of humanity.',
+        'The pain refines into something useful and yours.'
+      ],
+      fail: [
+        'The words fall into the dark like stones. Gone.',
+        'The truth is too heavy. It breaks instead of builds.',
+        'Pushing too hard. Something snaps.',
+        'The silence stretches too long. The dark fills it.',
+        'The pain consumes instead of fueling.'
+      ],
+      candleMsg: 'The weight of it all claims a flame.'
+    };
+  }
+
+  // idx === 4
+  return {
+    choices: [
+      'Run. Now. Don\u2019t look back.',
+      'Stand your ground. Face it.',
+      'Hide. Find cover.',
+      'Use something as a barrier.',
+      'Scream. Fill the dark with sound.'
+    ],
+    actions: [
+      'Legs moving before minds catch up. Pure survival.',
+      'Planting feet. The darkness rushes in.',
+      'Down. Small. Silent. Pressing into cover.',
+      'Grabbing the nearest thing as a shield.',
+      'The scream tears out\u2014raw, primal, human.'
+    ],
+    success: [
+      'Faster. Just barely. The pursuit fades\u2014for now.',
+      'Holding. Against all odds. It retreats.',
+      'They pass. So close. But they pass.',
+      'The barrier holds. The darkness withdraws.',
+      'The sound shocks them. Enough time to move.'
+    ],
+    fail: [
+      'Not fast enough. Something cold catches you.',
+      'The dark is stronger. It always was.',
+      'A heartbeat too loud betrays you.',
+      'The barrier crumbles like paper.',
+      'The scream dies in your throat.'
+    ],
+    candleMsg: 'The close call claims a flame.'
+  };
+}
+
 // ===== GAME LENGTH / SCENE LIST =====
 function getSceneList(room) {
-  switch (room.settings.gameLength) {
-    case 'short':
-      return ['scene1', 'scene3', 'scene6'];
-    case 'long':
-      return ['scene1', 'scene2', 'scene3', 'scene4', 'scene5', 'scene6'];
-    case 'medium':
-    default:
-      return ['scene1', 'scene2', 'scene3', 'scene5', 'scene6'];
-  }
+  return ['scene1', 'scene2', 'scene3', 'scene4', 'scene5', 'scene6', 'scene7', 'scene8', 'scene9', 'scene10'];
 }
 
 function getInitialCandles(room) {
-  switch (room.settings.gameLength) {
-    case 'short': return 6;
-    case 'long': return 10;
-    case 'medium':
-    default: return 8;
-  }
+  // Always 10 candles regardless of game length.
+  // Game length affects number of scenes, not candles.
+  return 10;
 }
 
 const SCENE_FUNCTIONS = {
@@ -391,18 +829,45 @@ const SCENE_FUNCTIONS = {
   scene4,
   scene5,
   scene6,
+  scene7,
+  scene8,
+  scene9,
+  scene10,
 };
 
 function nextScene(room) {
+  // Reset candle-loss-per-scene flag and process any deferred losses
+  room.state.candleLostThisScene = false;
+  room._sceneEncounterIdx = 0;
+  if (room._deferredCandleLosses && room._deferredCandleLosses.length > 0) {
+    const deferred = room._deferredCandleLosses.shift();
+    if (deferred) {
+      loseCandle(room, deferred.reason, deferred.callback);
+      return;
+    }
+  }
+  room._deferredCandleLosses = [];
+
   room.state.sceneIndex++;
   if (room.state.sceneIndex >= room.state.sceneList.length) {
-    // No more scenes, game ends
     theEnd(room);
     return;
   }
   const sceneName = room.state.sceneList[room.state.sceneIndex];
   const fn = SCENE_FUNCTIONS[sceneName];
-  if (fn) fn(room);
+  // Gather recent truth narratives for the transition
+  const truthNarratives = [];
+  if (room.state.truths.length > 0) {
+    const recentTruths = room.state.truths.slice(-3);
+    recentTruths.forEach(t => {
+      truthNarratives.push(`A truth echoes in the dark: \u201C${t.text}\u201D`);
+    });
+  }
+  // Emit world-dark transition (styled text shown client-side)
+  io.to(room.code).emit('world_dark_transition', { truthNarratives });
+  startVote(room, '', ['The world is dark.<br>And we are still alive.'], () => {
+    if (fn) fn(room);
+  });
 }
 
 // ===== DECISION MODES =====
@@ -544,18 +1009,146 @@ function resolveVote(room) {
   setTimeout(() => { if (cb) cb(winner); }, 1500);
 }
 
+function getTruthNarrative(truth, scenarioKey) {
+  const scenarios = {
+    the_hospital: [
+      `In the hospital corridors, "${truth}" echoes off the tile walls. The emergency lights flicker in response, as if the building itself acknowledges what you know.`,
+      `"${truth}" \u2014 the words carry weight here among the empty gurneys and abandoned wards. Somewhere below, something pauses in its hunting. It heard you.`,
+    ],
+    the_woods: [
+      `The forest absorbs "${truth}" like it absorbs all sound. But the trees seem to lean closer, as if your words have taken root in the dark soil.`,
+      `"${truth}" \u2014 the wind carries it through the pines. For a moment, the scratching sounds from the tree line fall silent.`,
+    ],
+    the_bunker: [
+      `Deep underground, "${truth}" reverberates through the concrete. The walls seem to contract, then expand, as if breathing your words back to you.`,
+      `"${truth}" settles into the recycled air. The ventilation hums a note lower, acknowledging what you've spoken into the dark.`,
+    ],
+    the_ship: [
+      `On the black ocean, "${truth}" is swallowed by the fog. The hull groans as if the ship itself carries the weight of your words.`,
+      `"${truth}" \u2014 even the dark water seems to still for a moment, the constant lapping against the hull falling silent.`,
+    ],
+    the_church: [
+      `"${truth}" rises to the vaulted ceiling like a prayer. The remaining stained glass catches no light, but seems to glow faintly from within.`,
+      `In the cathedral, "${truth}" carries the weight of confession. The stone saints watch with blind eyes, but they are listening.`,
+    ],
+    the_lighthouse: [
+      `"${truth}" spirals up the lighthouse stairs with the wind. The great lens above turns, though the motor died long ago.`,
+      `At the edge of the world, "${truth}" is the only light left. The waves crash in approval against the rocks far below.`,
+    ],
+  };
+  const fallback = [
+    `"${truth}" \u2014 the words hang in the air, heavy with meaning. The darkness shifts around you, acknowledging what you've spoken.`,
+    `"${truth}" settles into the silence like a stone dropped in still water. Ripples of meaning spread outward into the dark.`,
+  ];
+  const pool = scenarios[scenarioKey] || fallback;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 function loseCandle(room, reason, callback) {
+  // Defer additional candle losses within the same scene
+  if (room.state.candleLostThisScene && room.state.candles > 1) {
+    if (!room._deferredCandleLosses) room._deferredCandleLosses = [];
+    room._deferredCandleLosses.push({ reason, callback });
+    if (callback) setTimeout(callback, 1500);
+    return false;
+  }
+  room.state.candleLostThisScene = true;
   room.state.candles--;
+  room.state.dicePool = Math.max(1, room.state.dicePool - 1);
   if (reason) addNarration(room, reason);
+  // Update darkness dice
+  room.state.darknessDice = Math.max(0, 10 - room.state.dicePool);
   io.to(room.code).emit('candle_lost', {
     remaining: room.state.candles,
     reason: `A candle goes out \u2014 ${room.state.candles} remain`,
   });
+  io.to(room.code).emit('darkness_dice_update', { darknessDice: room.state.darknessDice });
+  broadcastState(room);
   if (room.state.candles <= 0) {
     setTimeout(() => theEnd(room), 2500);
     return true;
   }
-  if (callback) setTimeout(callback, 2500);
+
+  // Collect truths: one per remaining candle, round-robin starting from last actor
+  const remaining = room.state.candles;
+  const players = Array.from(room.players.values()).filter(p => p.connected);
+  if (players.length > 0) {
+    // Find starting index (last actor or first player)
+    let startIdx = 0;
+    if (room.state.lastActorId) {
+      const idx = players.findIndex(p => p.id === room.state.lastActorId);
+      if (idx >= 0) startIdx = idx;
+    }
+
+    addNarration(room, `${remaining} candle${remaining === 1 ? ' remains' : 's remain'}. Speak ${remaining} truth${remaining === 1 ? '' : 's'}.`);
+
+    let truthsCollected = 0;
+    function collectNextTruth() {
+      if (truthsCollected >= remaining) {
+        // Show bulleted list of truths
+        addNarration(room, "These things are true:");
+        const recentTruths = room.state.truths.slice(-remaining);
+        recentTruths.forEach(t => {
+          addNarration(room, `\u2022 ${t.text}`, 'dialogue');
+        });
+        // Scenario-aware truth narratives — a few sentences weaving each truth into the story
+        const scenarioKey = room.settings.scenario || 'the_bunker';
+        const truthNarratives = recentTruths.map(t => {
+          return getTruthNarrative(t.text, scenarioKey);
+        });
+        truthNarratives.forEach(line => {
+          addNarration(room, line, 'system');
+        });
+        // Emit world_dark_transition with truth narratives
+        io.to(room.code).emit('world_dark_transition', { truthNarratives });
+        startVote(room, '', ['The world is dark.<br>And we are still alive.'], () => {
+          if (callback) callback();
+        });
+        return;
+      }
+      const playerIdx = (startIdx + truthsCollected) % players.length;
+      const player = players[playerIdx];
+      const prompts = [
+        "What truth do you speak?",
+        "What do you know to be true?",
+        "What truth does the darkness reveal?",
+        "What truth do you carry?",
+      ];
+      const prompt = prompts[Math.floor(Math.random() * prompts.length)];
+
+      startTurnChoice(room, player.id, `${player.name}: ${prompt} (Truth ${truthsCollected + 1} of ${remaining})`, [], (choice, text) => {
+        // text comes from freeform input
+      }, true); // force text input mode
+
+      // Use a special truth collection event
+      io.to(player.id).emit('collect_truth', {
+        truthNum: truthsCollected + 1,
+        totalTruths: remaining,
+        prompt: prompt,
+      });
+
+      // Listen for truth response
+      const handler = (data) => {
+        if (!data.truth) { truthsCollected++; collectNextTruth(); return; }
+        room.state.truths.push({ player: player.name, text: data.truth });
+        addNarration(room, `\u201C${data.truth}\u201D \u2014 ${player.name}`);
+        io.to(room.code).emit('truth_spoken', { player: player.name, truth: data.truth });
+        truthsCollected++;
+        collectNextTruth();
+      };
+      const socket = io.sockets.sockets.get(player.id);
+      if (socket) {
+        socket.once('submit_truth', handler);
+      } else {
+        truthsCollected++;
+        collectNextTruth();
+      }
+    }
+
+    setTimeout(collectNextTruth, 2500);
+  } else {
+    if (callback) setTimeout(callback, 2500);
+  }
   return false;
 }
 
@@ -601,7 +1194,9 @@ function livingNpcs(room) {
 }
 
 function getPlayerOrder(room) {
-  return Array.from(room.players.keys());
+  return Array.from(room.players.entries())
+    .filter(([, p]) => p.alive !== false)
+    .map(([id]) => id);
 }
 
 function nextPlayer(room, currentId) {
@@ -618,6 +1213,9 @@ function beginStory(room) {
   room.state.sceneIndex = 0;
   room.state.candles = getInitialCandles(room);
   room.state.scene = 0;
+  room.state.candleLostThisScene = false;
+  room.state.darknessDice = Math.max(0, 10 - room.state.dicePool);
+  room._deferredCandleLosses = [];
   room.turnIndex = 0;
   let scenario;
   if (room.state.scenarioKey === 'random') {
@@ -669,30 +1267,75 @@ function beginStory(room) {
     ];
   }
 
-  addNarration(room, scenario.name.toUpperCase(), 'scene-title');
-  scenario.intro.forEach(line => addNarration(room, line));
+  // Build scene-setting lines for the client to display with slow delays
+  const settingLines = [];
+  settingLines.push({ text: scenario.name.toUpperCase(), cls: 'scene-title' });
+  scenario.intro.forEach(line => settingLines.push({ text: line, cls: '' }));
 
-  const npcStr = room.state.npcs.map(n => `${n.name}, ${n.desc}`).join('. ');
-  addNarration(room, `NPCs with you: ${npcStr}.`);
+  // Add atmospheric setting lines based on scenario
+  const atmosphereLines = getAtmosphereLines(room.state.scenarioKey);
+  atmosphereLines.forEach(line => settingLines.push({ text: line, cls: '' }));
 
-  // List all player characters
+  // NPC introductions
+  room.state.npcs.forEach(n => {
+    settingLines.push({ text: `${n.name} \u2014 ${n.desc}.`, cls: '' });
+  });
+
+  // Player character introductions
   for (const p of room.players.values()) {
     if (p.character) {
-      addNarration(room, `${p.character.name} \u2014 ${p.character.background}, driven by ${p.character.virtue}, haunted by ${p.character.vice}.`);
+      settingLines.push({ text: `${p.character.name} \u2014 ${p.character.background}, driven by ${p.character.virtue}, haunted by ${p.character.vice}.`, cls: '' });
     }
   }
 
-  addNarration(room, 'These things are true: The world is dark. And you are alive.', 'system');
+  // Inventory summary
+  for (const p of room.players.values()) {
+    if (p.character && p.pocketItems) {
+      settingLines.push({ text: `${p.character.name} carries: ${p.pocketItems}`, cls: '' });
+    }
+  }
+
+  // Also add to the server narrative log
+  settingLines.forEach(line => {
+    room.state.narrativeLog.push({ text: line.text, cls: line.cls, ts: Date.now() });
+  });
+
   broadcastState(room);
 
-  // Start first scene from the scene list
-  const firstSceneName = room.state.sceneList[0];
-  const firstFn = SCENE_FUNCTIONS[firstSceneName];
-  setTimeout(() => firstFn(room), 3000);
+  // Emit scene_setting event for client to render with slow delays
+  io.to(room.code).emit('scene_setting', { lines: settingLines });
+
+  // Wait for all players to click through, or auto-advance after timeout
+  let settingDoneCount = 0;
+  const totalAlive = Array.from(room.players.values()).filter(p => p.alive !== false).length;
+  const settingTimeout = setTimeout(() => {
+    startFirstScene();
+  }, 60000); // 60s max wait
+
+  function startFirstScene() {
+    clearTimeout(settingTimeout);
+    const firstSceneName = room.state.sceneList[0];
+    const firstFn = SCENE_FUNCTIONS[firstSceneName];
+    if (firstFn) firstFn(room);
+  }
+
+  // Listen for scene_setting_done from each player
+  for (const [sid] of room.players) {
+    const playerSocket = io.sockets.sockets.get(sid);
+    if (playerSocket) {
+      playerSocket.once('scene_setting_done', () => {
+        settingDoneCount++;
+        if (settingDoneCount >= totalAlive) {
+          startFirstScene();
+        }
+      });
+    }
+  }
 }
 
 function scene1(room) {
   room.state.scene = 1;
+  room.state.candleLostThisScene = false;
   addNarration(room, 'SCENE I \u2014 THE THRESHOLD', 'scene-title');
 
   const k = room.state.scenarioKey;
@@ -835,7 +1478,7 @@ function resolveScene1(room, c) {
         loseCandle(room, 'Something crashes in the dark. A light shatters.', () => setTimeout(() => nextScene(room), 1500));
         return;
       }
-      setTimeout(() => nextScene(room), 1500);
+      continueCurrentScene(room);
     });
   } else if (c === 1) {
     addNarration(room, 'The careful approach. Military thinking in a world past military solutions.');
@@ -849,7 +1492,7 @@ function resolveScene1(room, c) {
         room.state.flags.scene1 = 'tactical_fail';
         loseCandle(room, 'In the confusion, a candle is knocked over and dies.', () => setTimeout(() => nextScene(room), 1500)); return;
       }
-      setTimeout(() => nextScene(room), 1500);
+      continueCurrentScene(room);
     });
   } else if (c === 2) {
     addNarration(room, 'The side path. There might be a reason no one takes it.');
@@ -866,19 +1509,19 @@ function resolveScene1(room, c) {
         room.state.flags.scene1 = 'alt_fail';
         loseCandle(room, 'A candle gutters and dies in a draft from nowhere.', () => setTimeout(() => nextScene(room), 1500)); return;
       }
-      setTimeout(() => nextScene(room), 1500);
+      continueCurrentScene(room);
     });
   } else {
     addNarration(room, 'Patience. Observation. The luxury of those who still have time.');
     addNarration(room, 'You wait. And waiting costs.');
     room.state.flags.scene1 = 'cautious';
-    loseCandle(room, 'A candle burns low and dies while you deliberate.', () => setTimeout(() => nextScene(room), 1500)); return;
-    setTimeout(() => nextScene(room), 1500);
+    continueCurrentScene(room);
   }
 }
 
 function scene2(room) {
   room.state.scene = 2;
+  room.state.candleLostThisScene = false;
   addNarration(room, 'SCENE II \u2014 THE DESCENT', 'scene-title');
   addNarration(room, 'You\u2019ve made it past the first obstacle. But the dark has weight.');
 
@@ -971,7 +1614,7 @@ function scene2_encounter(room) {
           }
           loseCandle(room, 'In the chaos, a candle is crushed underfoot.', () => setTimeout(() => nextScene(room), 1500)); return;
         }
-        setTimeout(() => nextScene(room), 1500);
+        continueCurrentScene(room);
       });
     } else if (c === 1) {
       addNarration(room, 'You hold the light like a weapon.');
@@ -984,12 +1627,10 @@ function scene2_encounter(room) {
             'In the flicker, you see it. Too many limbs. Too many mouths.',
             'body_horror',
             'In the flicker, you see it. A shape in the dark. Wrong. Unnatural.');
-          loseCandle(room, 'A candle surrenders.', () => {
-            loseCandle(room, 'And then another.', () => setTimeout(() => nextScene(room), 1500));
-          });
+          loseCandle(room, 'A candle surrenders.', () => setTimeout(() => nextScene(room), 1500));
           return;
         }
-        setTimeout(() => nextScene(room), 1500);
+        continueCurrentScene(room);
       });
     } else {
       addNarration(room, 'You hurl something into the dark. The clatter echoes.');
@@ -1000,7 +1641,7 @@ function scene2_encounter(room) {
           addNarration(room, 'The sound draws more of Them. Wrong call.');
           loseCandle(room, 'The temperature drops. A flame dies.', () => setTimeout(() => nextScene(room), 1500)); return;
         }
-        setTimeout(() => nextScene(room), 1500);
+        continueCurrentScene(room);
       });
     }
   });
@@ -1008,7 +1649,10 @@ function scene2_encounter(room) {
 
 function scene3(room) {
   room.state.scene = 3;
+  room.state.candleLostThisScene = false;
   room.state.dicePool = Math.max(2, room.state.dicePool - 1);
+  room.state.darknessDice = Math.max(0, 10 - room.state.dicePool);
+  io.to(room.code).emit('darkness_dice_update', { darknessDice: room.state.darknessDice });
   addNarration(room, 'SCENE III \u2014 THE ENCOUNTER', 'scene-title');
   addNarration(room, 'You find a room. A pocket of almost-safety.');
 
@@ -1095,7 +1739,7 @@ function scene3_radio(room) {
     if (c === 0) {
       addNarration(room, 'The voice becomes a sound no human throat should make.');
       room.state.flags.radio_contact = true;
-      loseCandle(room, 'A candle sputters and dies as if blown out by the sound.', () => setTimeout(() => nextScene(room), 1500)); return;
+      continueCurrentScene(room); return;
     } else if (c === 1) {
       addNarration(room, '\u201C\u2026They are not hunting, They are herding\u2026\u201D', 'dialogue');
       addNarration(room, 'The signal dies. But you learned something terrible.');
@@ -1106,16 +1750,19 @@ function scene3_radio(room) {
       addNarration(room, 'The radio breaks. The group stares.');
       livingNpcs(room).forEach(n => n.trust -= 1);
     }
-    setTimeout(() => nextScene(room), 1500);
+    continueCurrentScene(room);
   });
 }
 
 function scene4(room) {
   room.state.scene = 4;
+  room.state.candleLostThisScene = false;
   room.state.dicePool = Math.max(2, room.state.dicePool - 1);
+  room.state.darknessDice = Math.max(0, 10 - room.state.dicePool);
+  io.to(room.code).emit('darkness_dice_update', { darknessDice: room.state.darknessDice });
   addNarration(room, 'SCENE IV \u2014 THE BETRAYAL', 'scene-title');
 
-  loseCandle(room, 'A candle burns to nothing. Just wax and memory.', () => scene4_content(room)); return;
+  scene4_content(room);
 }
 
 function scene4_content(room) {
@@ -1143,13 +1790,12 @@ function scene4_content(room) {
             betrayer.alive = false;
             loseCandle(room, 'The stolen lantern goes dark.', () => setTimeout(() => nextScene(room), 1500)); return;
           }
-          setTimeout(() => nextScene(room), 1500);
+          continueCurrentScene(room);
         });
       } else if (c === 1) {
         addNarration(room, `You watch ${betrayer.name} go. You never hear the scream.`);
         betrayer.alive = false;
-        loseCandle(room, 'One less light in the world.', () => setTimeout(() => nextScene(room), 1500)); return;
-        setTimeout(() => nextScene(room), 1500);
+        continueCurrentScene(room);
       } else if (c === 2) {
         doAttempt(room, `Restrain ${betrayer.name}`, 1, 0, success => {
           if (success) {
@@ -1160,7 +1806,7 @@ function scene4_content(room) {
             betrayer.alive = false;
             loseCandle(room, 'A flame lost in the scuffle.', () => setTimeout(() => nextScene(room), 1500)); return;
           }
-          setTimeout(() => nextScene(room), 1500);
+          continueCurrentScene(room);
         });
       } else {
         const bonus = room.state.flags.npc_bond === betrayer.name ? 2 : 0;
@@ -1175,21 +1821,22 @@ function scene4_content(room) {
             betrayer.alive = false;
             loseCandle(room, 'Another flame consumed.', () => setTimeout(() => nextScene(room), 1500)); return;
           }
-          setTimeout(() => nextScene(room), 1500);
+          continueCurrentScene(room);
         });
       }
     });
   } else {
     addNarration(room, 'The NPCs are gone. It\u2019s just you survivors now. The dark is more honest when you\u2019re alone in it.');
-    setTimeout(() => nextScene(room), 2000);
+    continueCurrentScene(room);
   }
 }
 
 function scene5(room) {
   room.state.scene = 5;
+  room.state.candleLostThisScene = false;
   addNarration(room, 'SCENE V \u2014 THE DESPERATE HOUR', 'scene-title');
 
-  loseCandle(room, 'Time devours another flame.', () => scene5_content(room)); return;
+  scene5_content(room);
 }
 
 function scene5_content(room) {
@@ -1235,12 +1882,10 @@ function scene5_content(room) {
           room.state.flags.alternate_exit = true;
         } else {
           addNarration(room, 'Dead end after dead end.');
-          loseCandle(room, 'Panic eats light.', () => {
-            loseCandle(room, 'Despair eats more.', () => setTimeout(() => nextScene(room), 1500));
-          });
+          loseCandle(room, 'Panic eats light.', () => setTimeout(() => nextScene(room), 1500));
           return;
         }
-        setTimeout(() => nextScene(room), 1500);
+        continueCurrentScene(room);
       });
     } else if (c === 1) {
       addNarration(room, 'All or nothing. The charge.');
@@ -1257,7 +1902,7 @@ function scene5_content(room) {
           }
           loseCandle(room, 'Light is consumed.', () => setTimeout(() => nextScene(room), 1500)); return;
         }
-        setTimeout(() => nextScene(room), 1500);
+        continueCurrentScene(room);
       });
     } else {
       addNarration(room, 'Sacrifice. The currency of the dark.');
@@ -1277,15 +1922,11 @@ function scene5_content(room) {
       startVote(room, 'What do you sacrifice?', opts, s => {
         if (s === 0) {
           addNarration(room, 'The lantern arcs, flame trailing. They turn. All of Them.');
-          loseCandle(room, 'The lantern shatters.', () => {
-            addNarration(room, 'But you\u2019re past them.');
-            setTimeout(() => nextScene(room), 1500);
-          }); return;
+          addNarration(room, 'But you\u2019re past them.');
         } else if (s === 1 && living.length > 0) {
           const helper = living[0];
           addNarration(room, `${helper.name}: \u201CGo. Remember me.\u201D`);
           helper.alive = false;
-          loseCandle(room, 'Another light with a name goes out.', () => setTimeout(() => nextScene(room), 1500)); return;
         } else {
           // Apply gore and self_harm filter to blood sacrifice narration
           if (hasGore || hasSelfHarm) {
@@ -1295,7 +1936,7 @@ function scene5_content(room) {
           }
           room.state.dicePool = Math.max(1, room.state.dicePool - 1);
         }
-        setTimeout(() => nextScene(room), 1500);
+        continueCurrentScene(room);
       });
     }
   });
@@ -1303,19 +1944,10 @@ function scene5_content(room) {
 
 function scene6(room) {
   room.state.scene = 6;
+  room.state.candleLostThisScene = false;
   addNarration(room, 'SCENE VI \u2014 THE RECKONING', 'scene-title');
 
-  // Determine burn-down target based on game length
-  const burnTarget = room.settings.gameLength === 'short' ? 2 : 3;
-
-  function burnDown() {
-    if (room.state.candles > burnTarget) {
-      loseCandle(room, 'The flames are dying. Faster now.', burnDown);
-    } else {
-      scene6_content(room);
-    }
-  }
-  burnDown();
+  scene6_content(room);
 }
 
 function scene6_content(room) {
@@ -1328,13 +1960,317 @@ function scene6_content(room) {
 
   function nextMoment() {
     if (pIdx >= playerIds.length) {
-      // Final candle burn
-      function burnFinal() {
-        if (room.state.candles > 0) {
-          loseCandle(room, '...', () => setTimeout(burnFinal, 1000));
-        }
+      // All moments done, proceed to next scene
+      continueCurrentScene(room);
+      return;
+    }
+
+    const pid = playerIds[pIdx];
+    const player = room.players.get(pid);
+    const char = player.character;
+    if (!char) { pIdx++; nextMoment(); return; }
+
+    addNarration(room, `${char.name} said: \u201C${char.moment}\u201D`, 'dialogue');
+
+    startTurnChoice(room, pid, `${char.name}, this is your moment. What do you do?`, [
+      'Fulfill your moment of truth, no matter the cost.',
+      'Give your last light to others.',
+      'Rage. Burn everything in one blinding instant.'
+    ], c => {
+      if (c === 0) {
+        addNarration(room, `\u201C${char.moment}\u201D \u2014 ${char.name} says it aloud. It becomes real.`);
+        doAttempt(room, `${char.name} reaches for their moment of truth`, 2, 1, success => {
+          if (success) {
+            addNarration(room, `${char.name} does it. Against everything. Against the dark itself.`);
+          } else {
+            addNarration(room, `${char.name} tried. That has to count for something.`);
+          }
+          pIdx++;
+          setTimeout(nextMoment, 1500);
+        });
+      } else if (c === 1) {
+        addNarration(room, `${char.name} presses their last light into another\u2019s hands. \u201CRun.\u201D`);
+        pIdx++;
+        setTimeout(nextMoment, 1500);
+      } else {
+        addNarration(room, `${char.name} screams and the scream becomes light. For one second, the darkness flinches.`);
+        pIdx++;
+        setTimeout(nextMoment, 1500);
       }
-      setTimeout(burnFinal, 2000);
+    });
+  }
+
+  setTimeout(nextMoment, 2000);
+}
+
+function scene7(room) {
+  room.state.scene = 7;
+  room.state.candleLostThisScene = false;
+  room.state.dicePool = Math.max(2, room.state.dicePool - 1);
+  room.state.darknessDice = Math.max(0, 10 - room.state.dicePool);
+  io.to(room.code).emit('darkness_dice_update', { darknessDice: room.state.darknessDice });
+  addNarration(room, 'SCENE VII \u2014 THE BREAKING POINT', 'scene-title');
+  addNarration(room, 'The supplies are gone. The water is gone. The patience is gone.');
+  addNarration(room, 'Someone snaps. It was only a matter of time.');
+
+  const playerIds = getPlayerOrder(room);
+  const spotlightId = playerIds[Math.floor(Math.random() * playerIds.length)];
+  const spotlightPlayer = room.players.get(spotlightId);
+  const charName = spotlightPlayer?.character?.name || spotlightPlayer?.name || 'Someone';
+
+  addNarration(room, `${charName} feels the cracks widening.`);
+
+  startVote(room, 'The group is fraying. What do you do?', [
+    'Hold it together. Force calm through sheer will.',
+    'Let the anger out. Better to burn than to break.',
+    'Find something \u2014 anything \u2014 to share. A scrap of food, a memory.',
+    'Walk away. Take a moment alone in the dark.'
+  ], c => {
+    if (c === 0) {
+      doAttempt(room, 'Hold the group together by force of will', 1, 0, success => {
+        if (success) {
+          addNarration(room, 'The words land. Not perfectly, but enough. The fractures hold.');
+          room.state.flags.group_held = true;
+        } else {
+          addNarration(room, 'The words bounce off walls of exhaustion. Someone shoves someone. A light falls.');
+          loseCandle(room, 'A candle shatters on the ground.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else if (c === 1) {
+      addNarration(room, 'The shouting echoes. The dark listens.');
+      doAttempt(room, 'Channel the rage into something useful', 1, 0, success => {
+        if (success) {
+          addNarration(room, 'The anger becomes fuel. You smash through an obstacle that patience never could.');
+          room.state.flags.rage_fuel = true;
+        } else {
+          addNarration(room, 'The noise draws Them. Of course it does.');
+          loseCandle(room, 'They come for the sound. A flame pays the price.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else if (c === 2) {
+      addNarration(room, 'You share what little remains. It is not enough. But the gesture is.');
+      doAttempt(room, 'Rally the group through shared sacrifice', 1, 0, success => {
+        if (success) {
+          addNarration(room, 'For a moment, the hunger fades. Something warmer takes its place.');
+        } else {
+          addNarration(room, 'They take it and want more. There is no more.');
+          loseCandle(room, 'Desperation snuffs another flame.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else {
+      addNarration(room, 'You step into the dark. Alone. The silence is a relief and a threat.');
+      doAttempt(room, 'Survive a moment alone in the darkness', 2, 0, success => {
+        if (success) {
+          addNarration(room, 'You come back. Steadier. The dark gave you nothing, but it took nothing either.');
+        } else {
+          addNarration(room, 'Something follows you back. You feel it behind you, closer than your shadow.');
+          loseCandle(room, 'A candle dies in the draft of something unseen.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    }
+  });
+}
+
+function scene8(room) {
+  room.state.scene = 8;
+  room.state.candleLostThisScene = false;
+  room.state.dicePool = Math.max(2, room.state.dicePool - 1);
+  room.state.darknessDice = Math.max(0, 10 - room.state.dicePool);
+  io.to(room.code).emit('darkness_dice_update', { darknessDice: room.state.darknessDice });
+  addNarration(room, 'SCENE VIII \u2014 THE HUNTED', 'scene-title');
+  addNarration(room, 'They are not waiting anymore. They are coming.');
+  addNarration(room, 'You can hear Them behind you. Beside you. The gap between you and Them is shrinking.');
+
+  const npcs = livingNpcs(room);
+  if (npcs.length > 0) {
+    addNarration(room, `${npcs[0].name} looks back. \u201CDon\u2019t stop. Whatever you do, don\u2019t stop.\u201D`);
+  }
+
+  startVote(room, 'They are hunting you. Nowhere to hide. What do you do?', [
+    'Run. Don\u2019t look back.',
+    'Set an ambush. Turn the hunt around.',
+    'Split up. Scatter. Make Them choose.',
+    'Stand together. Make them come to you.'
+  ], c => {
+    if (c === 0) {
+      doAttempt(room, 'Outrun the darkness itself', 2, 0, success => {
+        if (success) {
+          addNarration(room, 'Your lungs burn. Your legs scream. But you are faster than death. For now.');
+        } else {
+          addNarration(room, 'Not fast enough. Something catches the slowest.');
+          const npc = livingNpcs(room).length > 0 ? livingNpcs(room)[livingNpcs(room).length - 1] : null;
+          if (npc) {
+            addNarration(room, `${npc.name} stumbles. You hear them fall behind you.`);
+            npc.alive = false;
+          }
+          loseCandle(room, 'The chase claims a light.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else if (c === 1) {
+      addNarration(room, 'You stop. You turn. You become the predator.');
+      doAttempt(room, 'Spring a trap on the hunters', 2, 0, success => {
+        if (success) {
+          addNarration(room, 'It works. The sound They make when surprised is almost human. Almost.');
+          room.state.flags.hunters_surprised = true;
+        } else {
+          addNarration(room, 'They don\u2019t fall for it. They are smarter than you feared.');
+          loseCandle(room, 'The failed trap costs you dearly.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else if (c === 2) {
+      addNarration(room, 'You scatter like sparks from a dying fire.');
+      doAttempt(room, 'Survive the separation', 1, 0, success => {
+        if (success) {
+          addNarration(room, 'You find each other again. Somehow. The relief is painful.');
+        } else {
+          addNarration(room, 'Not everyone comes back.');
+          const npc = livingNpcs(room).length > 0 ? livingNpcs(room)[0] : null;
+          if (npc) {
+            addNarration(room, `${npc.name} never reappears. You wait as long as you dare.`);
+            npc.alive = false;
+          }
+          loseCandle(room, 'Another light lost in the scattering.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else {
+      addNarration(room, 'Shoulder to shoulder. If you die, you die together.');
+      doAttempt(room, 'Hold the line against the darkness', 2, 0, success => {
+        if (success) {
+          addNarration(room, 'They circle. They test. They withdraw. You held.');
+          room.state.flags.stood_together = true;
+        } else {
+          addNarration(room, 'The line breaks. They pour through like water through a crack.');
+          loseCandle(room, 'The line cost everything.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    }
+  });
+}
+
+function scene9(room) {
+  room.state.scene = 9;
+  room.state.candleLostThisScene = false;
+  addNarration(room, 'SCENE IX \u2014 THE SACRIFICE', 'scene-title');
+  addNarration(room, 'You cannot keep everything. Something must be given up.');
+  addNarration(room, 'The dark demands a price. It always has.');
+
+  scene9_content(room);
+}
+
+function scene9_content(room) {
+  const living = livingNpcs(room);
+  const playerIds = getPlayerOrder(room);
+  const spotlightId = playerIds[Math.floor(Math.random() * playerIds.length)];
+  const spotlightPlayer = room.players.get(spotlightId);
+  const charName = spotlightPlayer?.character?.name || spotlightPlayer?.name || 'Someone';
+
+  addNarration(room, `${charName} realizes what must be done. The cost is clear.`);
+
+  const choices = ['Sacrifice your last comfort \u2014 burn something precious for light.'];
+  if (living.length > 0) {
+    choices.push(`Let ${living[0].name} make their choice. They\u2019ve been wanting to.`);
+  }
+  choices.push('Offer yourself as bait. Draw Them away.');
+  choices.push('Sacrifice nothing. Refuse the dark its price.');
+
+  startVote(room, 'The dark demands a sacrifice. What do you give?', choices, c => {
+    if (c === 0) {
+      addNarration(room, 'Something beloved burns. The flame is small, but it holds.');
+      doAttempt(room, 'Make the sacrifice count', 1, 0, success => {
+        if (success) {
+          addNarration(room, 'The sacrifice is accepted. The path clears, just a little.');
+          room.state.flags.sacrifice_accepted = true;
+        } else {
+          addNarration(room, 'It burns and the dark swallows it and asks for more.');
+          loseCandle(room, 'The sacrifice was not enough.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else if (c === 1 && living.length > 0) {
+      const npc = living[0];
+      addNarration(room, `${npc.name} steps forward. No hesitation. No farewell.`);
+      addNarration(room, `\u201CThis is what I was always going to do,\u201D ${npc.name} says.`);
+      npc.alive = false;
+      doAttempt(room, `${npc.name}\u2019s sacrifice buys time`, 1, 1, success => {
+        if (success) {
+          addNarration(room, `${npc.name} is gone. But the way forward opens.`);
+        } else {
+          addNarration(room, `${npc.name} is gone. And it wasn\u2019t enough.`);
+          loseCandle(room, 'The sacrifice is consumed by the dark.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else if ((c === 1 && living.length === 0) || c === 2) {
+      addNarration(room, 'You step forward. \u201CMe. Take me.\u201D');
+      doAttempt(room, 'Survive the offering of yourself', 2, 0, success => {
+        if (success) {
+          addNarration(room, 'They reach for you and recoil. Something in you burns Them.');
+          room.state.flags.self_offered = true;
+        } else {
+          addNarration(room, 'They take what you offered. A piece of you doesn\u2019t come back.');
+          room.state.dicePool = Math.max(1, room.state.dicePool - 1);
+          loseCandle(room, 'Part of you goes dark.', () => setTimeout(() => nextScene(room), 1500));
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    } else {
+      addNarration(room, 'You refuse. The dark will take what it wants regardless.');
+      doAttempt(room, 'Defy the darkness and keep everything', 2, 0, success => {
+        if (success) {
+          addNarration(room, 'Defiance. The oldest light. It burns in you still.');
+        } else {
+          addNarration(room, 'The dark takes double for your refusal.');
+          loseCandle(room, 'Defiance has a price.', () => {
+            loseCandle(room, 'The dark takes its due.', () => setTimeout(() => nextScene(room), 1500));
+          });
+          return;
+        }
+        continueCurrentScene(room);
+      });
+    }
+  });
+}
+
+function scene10(room) {
+  room.state.scene = 10;
+  room.state.candleLostThisScene = false;
+  addNarration(room, 'SCENE X \u2014 THE LAST LIGHT', 'scene-title');
+  addNarration(room, 'This is it. The final stand. Beyond this, there is only dark.');
+
+  scene10_content(room);
+}
+
+function scene10_content(room) {
+  addNarration(room, 'There is no safe place. The dark is everywhere and it is forever.');
+  addNarration(room, 'The only question: what do you do with your last light?');
+
+  // Each player gets their moment of truth
+  const playerIds = getPlayerOrder(room);
+  let pIdx = 0;
+
+  function nextMoment() {
+    if (pIdx >= playerIds.length) {
+      // All moments done, proceed to the end
+      setTimeout(() => theEnd(room), 2000);
       return;
     }
 
@@ -1513,6 +2449,7 @@ io.on('connection', (socket) => {
     const player = room.players.get(socket.id);
     if (!player) return;
     player.character = charData;
+    player.pocketItems = charData.pocketItems || '';
     player.ready = true;
     broadcastState(room);
 
@@ -1523,7 +2460,7 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('vote', ({ choiceId, choice }) => {
+  socket.on('vote', ({ choiceId, choice, customAction }) => {
     if (!currentRoom) return;
     const room = rooms.get(currentRoom);
     if (!room) return;
@@ -1532,18 +2469,67 @@ io.on('connection', (socket) => {
     // For turn choices, only the active player can vote
     if (room.state.activePlayerId && socket.id !== room.state.activePlayerId) return;
 
+    // Dead players cannot vote
+    const voter = room.players.get(socket.id);
+    if (voter && voter.alive === false) return;
+
+    // Handle custom freeform action
+    if (choice === -1 && customAction) {
+      const safeAction = String(customAction).slice(0, 300);
+      const charName = voter.character ? voter.character.name : voter.name;
+      addNarration(room, `${charName}: \u201C${safeAction}\u201D`, 'dialogue');
+      // Treat custom action as choosing the first option for resolution
+      choice = 0;
+    }
+
     room.state.votes.set(socket.id, choice);
+    room.state.lastActorId = socket.id;
+
+    // Count only alive players for vote threshold
+    const alivePlayers = Array.from(room.players.values()).filter(p => p.alive !== false);
+    const aliveCount = alivePlayers.length;
 
     // Broadcast vote count
     io.to(room.code).emit('vote_update', {
       count: room.state.votes.size,
-      total: room.state.activePlayerId ? 1 : room.players.size,
+      total: room.state.activePlayerId ? 1 : aliveCount,
     });
 
-    const needed = room.state.activePlayerId ? 1 : room.players.size;
+    const needed = room.state.activePlayerId ? 1 : aliveCount;
     if (room.state.votes.size >= needed) {
       resolveVote(room);
     }
+  });
+
+  socket.on('manual_extinguish', ({ narrative }) => {
+    if (!currentRoom) return;
+    const room = rooms.get(currentRoom);
+    if (!room) return;
+    // Only allow during active game scenes
+    if (room.state.phase !== 'playing') return;
+    const player = room.players.get(socket.id);
+    if (!player || player.alive === false) return;
+    if (room.state.candles <= 0) return;
+
+    const safeNarrative = String(narrative || '').slice(0, 500);
+    const charName = player.character ? player.character.name : player.name;
+    addNarration(room, `${charName} reaches out and extinguishes a flame.`);
+    if (safeNarrative) {
+      addNarration(room, `\u201C${safeNarrative}\u201D \u2014 ${charName}`, 'dialogue');
+    }
+    loseCandle(room, 'A candle is deliberately snuffed out.', () => {
+      broadcastState(room);
+    });
+  });
+
+  socket.on('chat_message', ({ message }) => {
+    if (!currentRoom) return;
+    const room = rooms.get(currentRoom);
+    if (!room) return;
+    const player = room.players.get(socket.id);
+    if (!player) return;
+    const safe = String(message).slice(0, 200);
+    io.to(room.code).emit('chat_message', { playerName: player.name, message: safe });
   });
 
   socket.on('disconnect', () => {

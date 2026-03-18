@@ -56,7 +56,10 @@
 
   /* === CANDLE RING === */
   #candle-ring { position: fixed; inset: 0; pointer-events: none; z-index: 5; display: none; }
-  .ring-candle { position: absolute; display: flex; flex-direction: column; align-items: center; }
+  .ring-candle.clickable .ring-flame { pointer-events: auto; }
+  .ring-candle { position: absolute; display: flex; flex-direction: column; align-items: center; cursor: default; }
+  .ring-candle.clickable { cursor: pointer; }
+  .ring-candle.clickable .ring-flame:hover { filter: brightness(1.3); }
 
   /* Wick */
   .ring-wick {
@@ -286,8 +289,8 @@
   }
   .paper-choice.burning { animation: paperBurn 1.2s ease-out forwards; pointer-events: none; }
   .paper-choice.fading-out {
-    opacity: 0; transform: translateY(-4px);
-    transition: opacity 0.6s ease, transform 0.6s ease;
+    opacity: 0; transform: translateY(-6px);
+    transition: opacity 1.2s ease, transform 1.2s ease;
     pointer-events: none;
   }
 
@@ -300,6 +303,15 @@
     cursor: pointer; border-radius: 4px; transition: all 0.3s;
   }
   .submit-btn:hover, .action-btn:hover { background: linear-gradient(135deg, #3a2510, #2a1a0a); box-shadow: 0 0 20px #ff6a0033; color: var(--text-bright); }
+
+  .rules-toggle {
+    background: none; border: 1px solid var(--text-dim); color: var(--text-dim);
+    padding: 6px 16px; cursor: pointer; font-family: 'Cinzel', serif;
+    font-size: 0.85em; letter-spacing: 2px; border-radius: 4px; transition: all 0.3s;
+  }
+  .rules-toggle:hover { border-color: var(--flame); color: var(--flame); }
+  .rules-summary p { margin: 8px 0; color: var(--text-dim); font-size: 0.95em; line-height: 1.5; }
+  .rules-summary strong { color: var(--text); }
 
   /* Inputs */
   .text-input {
@@ -321,14 +333,37 @@
   .die {
     width: 44px; height: 44px; display: flex; align-items: center; justify-content: center;
     font-family: 'Cinzel', serif; font-size: 1.3em; font-weight: 700; border-radius: 6px;
-    border: 2px solid #3a3020; background: #1a1510; color: var(--text-dim);
-    animation: dieRoll 0.6s ease-out forwards;
+    border: 2px solid #3a3020; background: linear-gradient(135deg, #1a1510, #0e0b08); color: var(--text-dim);
+    animation: dieRoll 0.8s ease-out forwards;
+    position: relative;
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.6), 0 2px 6px rgba(0,0,0,0.4);
   }
+  .die::before { content:''; position:absolute; inset:2px; border:1px solid #2a201550; border-radius:3px; }
   .die.success { border-color: var(--flame); color: var(--flame); background: #2a1a08; box-shadow: 0 0 12px #ff6a0033; }
-  @keyframes dieRoll { 0% { transform: rotateX(180deg) scale(0.5); opacity: 0; } 60% { transform: rotateX(-10deg) scale(1.1); } 100% { transform: rotateX(0) scale(1); opacity: 1; } }
+  @keyframes dieRoll {
+    0% { transform: rotateX(360deg) rotateY(180deg) scale(0.3); opacity: 0; }
+    40% { transform: rotateX(-20deg) rotateY(10deg) scale(1.15); opacity: 0.8; }
+    70% { transform: rotateX(10deg) rotateY(-5deg) scale(0.95); }
+    100% { transform: rotateX(0) rotateY(0) scale(1); opacity: 1; }
+  }
 
   .dice-result { font-family: 'Cinzel', serif; font-size: 1.1em; margin-top: 10px; letter-spacing: 2px; }
   .dice-result.success { color: var(--flame); }
+
+  /* "The world is dark" styled text */
+  .world-dark-text {
+    font-family: 'Cinzel', serif; font-size: 1.3em; text-align: center;
+    color: var(--flame); letter-spacing: 3px; margin: 24px 0; line-height: 1.6;
+    text-shadow: 0 0 30px rgba(232,168,36,0.15);
+  }
+  .world-dark-btn {
+    display: block; margin: 20px auto; padding: 16px 40px;
+    background: linear-gradient(135deg, #2a1a0a, #1a1208);
+    border: 1px solid var(--flame); color: var(--flame);
+    font-family: 'Cinzel', serif; font-size: 1.1em; letter-spacing: 2px;
+    cursor: pointer; border-radius: 4px; transition: all 0.4s;
+  }
+  .world-dark-btn:hover { border-color: var(--flame); color: var(--text-bright); box-shadow: 0 0 20px #ff6a0022; }
   .dice-result.failure { color: var(--blood); }
 
   /* Player list */
@@ -347,7 +382,7 @@
 
   /* Room code */
   .room-code {
-    font-family: 'Cinzel', serif; font-size: 2em; letter-spacing: 8px;
+    font-family: 'Cinzel', serif; font-size: 1.4em; letter-spacing: 8px;
     color: var(--flame); text-align: center; margin: 20px 0;
     text-shadow: 0 0 15px var(--flame-glow);
   }
@@ -360,7 +395,7 @@
   .vote-bar .vote-count { color: var(--flame); }
 
   /* Divider */
-  .divider { text-align: center; margin: 30px 0; color: var(--text-dim); letter-spacing: 8px; font-size: 0.8em; }
+  .divider { display: none; }
 
   /* Candle lost overlay */
   .candle-lost-overlay {
@@ -399,6 +434,8 @@
 
   /* Scenario cards */
   .scenario-cards { display: flex; flex-direction: column; gap: 12px; margin: 20px 0; }
+  #game-length-cards { flex-direction: row; flex-wrap: wrap; }
+  #game-length-cards .scenario-card { flex: 1; min-width: 150px; }
   .scenario-card {
     padding: 16px 20px; background: #141210; border: 1px solid #2a2018;
     border-radius: 6px; cursor: pointer; transition: all 0.3s;
@@ -464,9 +501,10 @@
 
   @media (max-width: 600px) {
     #app { padding: 20px 16px; }
+    #game-container, #app { padding-left: 16px; padding-right: 16px; }
     .title-area h1 { font-size: 2em; letter-spacing: 6px; }
     .paper-choice { padding: 14px 18px; font-size: 1em; }
-    .room-code { font-size: 1.5em; }
+    .room-code { font-size: 1.1em; }
     .trigger-grid { grid-template-columns: 1fr; }
     /* Smaller candles on mobile */
     .ring-flame { width: 8px; height: 24px; }
@@ -493,6 +531,109 @@
   }
   #darkness-overlay.active { display: block; opacity: 1; }
   #darkness-overlay.lifting { opacity: 0; }
+
+  /* Darkness dice display */
+  #darkness-dice-display {
+    text-align: center; padding: 10px; margin: 12px 0;
+    font-family: 'Cinzel', serif; color: var(--blood);
+    letter-spacing: 2px; font-size: 1em;
+    border: 1px solid #2a2018; border-radius: 6px;
+    background: #0e0d0b;
+  }
+  #darkness-dice-display .darkness-count {
+    font-size: 1.4em; color: var(--blood);
+    text-shadow: 0 0 10px #8b000044;
+  }
+
+  /* Inventory panel */
+  #inventory-panel {
+    margin: 16px 0; padding: 12px 16px;
+    background: #0e0d0b; border: 1px solid #2a2018;
+    border-radius: 6px; font-size: 0.95em;
+  }
+  #inventory-panel .inv-title {
+    font-family: 'Cinzel', serif; color: var(--bone);
+    letter-spacing: 2px; font-size: 1em; margin-bottom: 8px;
+  }
+  #inventory-panel .inv-row {
+    display: flex; justify-content: space-between; padding: 4px 0;
+    border-bottom: 1px solid #1a1810;
+  }
+  #inventory-panel .inv-label { color: var(--text-dim); }
+  #inventory-panel .inv-value { color: var(--text); }
+  #inventory-panel .inv-survivor {
+    padding: 6px 0; border-bottom: 1px solid #1a1810;
+  }
+  #inventory-panel .inv-survivor .surv-name {
+    color: var(--bone); font-family: 'Cinzel', serif; letter-spacing: 1px;
+  }
+  #inventory-panel .inv-survivor .surv-items {
+    color: var(--text-dim); font-size: 0.9em; font-style: italic; margin-top: 2px;
+  }
+  #inventory-panel .inv-survivor.dead .surv-name {
+    color: var(--text-dim); text-decoration: line-through;
+  }
+
+  /* Spectator mode banner */
+  .spectator-banner {
+    text-align: center; padding: 10px; margin: 10px 0;
+    background: #1a0a0a; border: 1px solid var(--blood);
+    border-radius: 6px; font-family: 'Cinzel', serif;
+    color: var(--blood); letter-spacing: 2px; font-size: 0.9em;
+    box-shadow: 0 0 15px #8b000022;
+  }
+
+  /* Story summary expandable */
+  .story-summary-toggle {
+    display: block; margin: 16px auto; padding: 10px 24px;
+    background: none; border: 1px solid var(--text-dim); color: var(--text-dim);
+    cursor: pointer; font-family: 'Cinzel', serif; font-size: 0.9em;
+    letter-spacing: 2px; border-radius: 4px; transition: all 0.3s;
+  }
+  .story-summary-toggle:hover { border-color: var(--flame); color: var(--flame); }
+  .story-summary-content {
+    max-height: 0; overflow: hidden; transition: max-height 0.5s ease;
+    padding: 0 16px; color: var(--text-dim); font-size: 0.95em; line-height: 1.6;
+  }
+  .story-summary-content.open { max-height: 2000px; padding: 12px 16px; }
+
+  /* Fade transition for screen changes */
+  .fade-transition { animation: fadeIn 0.8s ease forwards; }
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+  /* Extinguish candle modal */
+  .extinguish-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.85);
+    z-index: 150; display: flex; align-items: center; justify-content: center;
+  }
+  .extinguish-modal {
+    background: var(--smoke); border: 1px solid var(--flame); border-radius: 6px;
+    padding: 30px; max-width: 450px; width: 90%; text-align: center;
+  }
+  .extinguish-modal h3 {
+    font-family: 'Cinzel', serif; color: var(--flame); letter-spacing: 3px;
+    margin-bottom: 16px; font-size: 1.2em;
+  }
+  .extinguish-modal p {
+    color: var(--text); margin-bottom: 16px; font-size: 1.05em; line-height: 1.5;
+  }
+  .extinguish-modal .text-input { margin-bottom: 12px; }
+  .extinguish-modal .modal-btns { display: flex; gap: 12px; justify-content: center; }
+
+  /* Inventory: character traits (burnable) */
+  #inventory-panel .inv-traits {
+    margin-top: 8px; padding: 6px 0;
+  }
+  #inventory-panel .inv-trait {
+    display: inline-block; padding: 4px 10px; margin: 3px 4px;
+    background: #1a150d; border: 1px solid #3a3020; border-radius: 4px;
+    font-size: 0.85em; color: var(--text); cursor: default; transition: all 0.3s;
+  }
+  #inventory-panel .inv-trait.burned {
+    text-decoration: line-through; color: var(--text-dim); border-color: var(--blood);
+    background: #140a0a;
+  }
+  #inventory-panel .inv-trait .trait-label { color: var(--text-dim); font-size: 0.8em; }
 </style>
 </head>
 <body>
@@ -505,48 +646,68 @@
   <div id="screen-menu" class="screen">
     <div class="title-area">
       <h1>TEN CANDLES</h1>
-      <div class="subtitle">A Tragic Multiplayer Horror Experience</div>
-    </div>
-    <div class="divider">&bull; &bull; &bull;</div>
-
-    <!-- Mode toggle tabs -->
-    <div id="mode-tabs" style="display:flex;gap:0;justify-content:center;margin-bottom:24px">
-      <button class="mode-tab active" data-mode="create" onclick="switchMode('create')">Create Lobby</button>
-      <button class="mode-tab" data-mode="join" onclick="switchMode('join')">Join Lobby</button>
-      <button class="mode-tab" data-mode="solo" onclick="switchMode('solo')">Solo Game</button>
+      <div class="subtitle">A Tragic Horror Experience</div>
     </div>
 
-    <!-- Create mode -->
-    <div id="mode-create" class="mode-panel">
-      <div class="input-group">
-        <label>Your Name</label>
-        <input type="text" id="player-name" class="text-input" placeholder="Enter your name..." maxlength="30">
+    <div id="intro-lines" style="text-align:center;margin:16px 0 8px;font-style:italic;line-height:1.8;font-size:1.3em"></div>
+
+    <div id="menu-options" style="display:none">
+      <!-- Mode toggle tabs -->
+      <div id="mode-tabs" style="display:flex;gap:0;justify-content:center;margin:24px 0">
+        <button class="mode-tab active" data-mode="create" onclick="switchMode('create')">Create Lobby</button>
+        <button class="mode-tab" data-mode="join" onclick="switchMode('join')">Join Lobby</button>
+        <button class="mode-tab" data-mode="solo" onclick="switchMode('solo')">Solo Game</button>
       </div>
+
+      <!-- Create mode -->
+      <div id="mode-create" class="mode-panel">
+        <p style="color:var(--text-dim);margin-bottom:16px;text-align:center">Multiplayer experience with your friends. Uses AI Game Master. Create a lobby for people to join.</p>
+        <div class="input-group">
+          <label>Player Name</label>
+          <input type="text" id="player-name" class="text-input" placeholder="Enter your name..." maxlength="30">
+        </div>
+        <div style="text-align:center;margin-top:20px">
+          <button class="action-btn" onclick="createRoom()">CREATE GAME</button>
+        </div>
+      </div>
+
+      <!-- Join mode -->
+      <div id="mode-join" class="mode-panel" style="display:none">
+        <p style="color:var(--text-dim);margin-bottom:16px;text-align:center">Join existing lobby using given ID.</p>
+        <div class="input-group">
+          <label>Player Name</label>
+          <input type="text" id="player-name-join" class="text-input" placeholder="Enter your name..." maxlength="30">
+        </div>
+        <div class="input-group">
+          <label>Room Code</label>
+          <input type="text" id="room-code-input" class="text-input" placeholder="XXXXX" maxlength="5" style="text-transform:uppercase;text-align:center;letter-spacing:6px;font-family:'Cinzel',serif;font-size:1.3em">
+        </div>
+        <div style="text-align:center;margin-top:12px">
+          <button class="action-btn" onclick="joinRoom()">JOIN GAME</button>
+        </div>
+      </div>
+
+      <!-- Solo mode -->
+      <div id="mode-solo" class="mode-panel" style="display:none">
+        <div style="text-align:center">
+          <p style="color:var(--text-dim);margin-bottom:20px">Solo game with AI Game Master.</p>
+          <a href="ten_candles.html" class="action-btn" style="text-decoration:none;display:inline-block">BEGIN SOLO GAME</a>
+        </div>
+      </div>
+
+      <!-- Rules TLDR -->
       <div style="text-align:center;margin-top:20px">
-        <button class="action-btn" onclick="createRoom()">CREATE GAME</button>
-      </div>
-    </div>
-
-    <!-- Join mode -->
-    <div id="mode-join" class="mode-panel" style="display:none">
-      <div class="input-group">
-        <label>Your Name</label>
-        <input type="text" id="player-name-join" class="text-input" placeholder="Enter your name..." maxlength="30">
-      </div>
-      <div class="input-group">
-        <label>Room Code</label>
-        <input type="text" id="room-code-input" class="text-input" placeholder="XXXXX" maxlength="5" style="text-transform:uppercase;text-align:center;letter-spacing:6px;font-family:'Cinzel',serif;font-size:1.3em">
-      </div>
-      <div style="text-align:center;margin-top:12px">
-        <button class="action-btn" onclick="joinRoom()">JOIN GAME</button>
-      </div>
-    </div>
-
-    <!-- Solo mode -->
-    <div id="mode-solo" class="mode-panel" style="display:none">
-      <div style="text-align:center">
-        <p style="color:var(--text-dim);margin-bottom:20px">Play alone with an AI Game Master. No server needed.</p>
-        <a href="ten_candles.html" class="action-btn" style="text-decoration:none;display:inline-block">BEGIN SOLO GAME</a>
+        <button class="rules-toggle" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'; this.textContent=this.nextElementSibling.style.display==='none'?'How to Play \u25BC':'How to Play \u25B2'">How to Play &#9660;</button>
+        <div class="rules-summary" style="display:none;text-align:left;max-width:600px;margin:12px auto">
+          <p><strong>You will not survive.</strong> This is a game about the last hours of doomed characters.</p>
+          <p><strong>Candles</strong> &mdash; You start with 10. When they're gone, the story ends. You can <em>click a flame</em> to extinguish it voluntarily and take narrative control.</p>
+          <p><strong>Dice</strong> &mdash; Challenges are resolved by rolling dice. A 6 is a success. Fail, and the darkness closes in.</p>
+          <p><strong>Hope Dice</strong> &mdash; You have hope dice you can burn to reroll failures.</p>
+          <p><strong>Burn Your Character</strong> &mdash; Before any roll, you can burn your Virtue (+1 die), Vice (-1 die, +1 hope), or Moment of Truth (auto-success). Each can only be burned once.</p>
+          <p><strong>Truths</strong> &mdash; When a candle goes out, you speak one truth per remaining candle. Your truths shape the story.</p>
+          <p><strong>Your Own Actions</strong> &mdash; You can always write your own action instead of choosing a preset option.</p>
+          <p style="margin-top:12px"><a href="https://cavalrygames.com/ten-candles" target="_blank" rel="noopener" style="color:var(--flame)">Full rules at cavalrygames.com</a></p>
+        </div>
       </div>
     </div>
 
@@ -554,13 +715,13 @@
   </div>
 
   <div id="screen-lobby" class="screen" style="display:none">
-    <div class="title-area">
+    <div class="title-area" style="padding-bottom:10px">
       <h1 style="font-size:2em">TEN CANDLES</h1>
+      <div style="text-align:center;font-family:'Cinzel',serif;font-size:1.3em;color:var(--bone);letter-spacing:4px;margin:16px 0 8px">SETTINGS</div>
       <div class="subtitle">Share this code with your friends:</div>
-      <div class="room-code" id="lobby-room-code"></div>
+      <div class="room-code" id="lobby-room-code" style="margin-bottom:8px"></div>
     </div>
-    <div id="lobby-players" class="player-list"></div>
-    <div class="divider">&bull; &bull; &bull;</div>
+    <div id="lobby-players" class="player-list" style="margin-top:0;margin-bottom:12px"></div>
 
     <!-- Host: scenario select + settings -->
     <div id="scenario-select" style="display:none">
@@ -571,7 +732,6 @@
 
       <!-- Game Settings (host) -->
       <div id="host-settings">
-        <div class="divider">&bull; &bull; &bull;</div>
 
         <!-- Decision Mode -->
         <div class="settings-section">
@@ -593,15 +753,15 @@
         </div>
       </div>
 
-      <div style="text-align:center;margin-top:20px">
-        <button class="action-btn" id="start-btn" onclick="startGame()" disabled>BEGIN THE DARK</button>
+      <div style="text-align:center;margin-top:20px;display:flex;justify-content:center;gap:12px;align-items:center">
+        <button class="action-btn" onclick="window.location.href='/'" style="opacity:0.6;font-size:0.85em">&larr; BACK</button>
+        <button class="action-btn" id="start-btn" onclick="startGame()" disabled>THE DARKNESS COMES ALIVE</button>
       </div>
     </div>
 
     <!-- Non-host: waiting + read-only settings -->
     <div id="lobby-waiting" class="waiting-msg">Waiting for the host to choose a scenario...</div>
     <div id="guest-settings" style="display:none">
-      <div class="divider">&bull; &bull; &bull;</div>
       <div class="settings-section">
         <label>Game Settings</label>
         <div id="guest-settings-readonly" class="settings-readonly"></div>
@@ -611,28 +771,41 @@
 
   <div id="screen-character" class="screen" style="display:none">
     <div class="scene-title">WHO ARE YOU?</div>
-    <div class="divider">&bull; &bull; &bull;</div>
     <div class="input-group">
       <label>Character Name</label>
       <input type="text" id="char-name" class="text-input" placeholder="Who were you before the dark?" maxlength="40">
     </div>
     <div class="input-group">
       <label>Background</label>
-      <div id="bg-choices" class="scenario-cards"></div>
+      <select id="bg-select" class="text-input" style="cursor:pointer">
+        <option value="" disabled selected>Choose...</option>
+      </select>
+      <input type="text" id="bg-custom" class="text-input" placeholder="Enter your custom background..." style="display:none;margin-top:8px">
     </div>
     <div class="input-group">
       <label>Virtue</label>
-      <div id="virtue-choices" class="scenario-cards"></div>
+      <select id="virtue-select" class="text-input" style="cursor:pointer">
+        <option value="" disabled selected>Choose...</option>
+      </select>
+      <input type="text" id="virtue-custom" class="text-input" placeholder="Enter your custom virtue..." style="display:none;margin-top:8px">
     </div>
     <div class="input-group">
       <label>Vice</label>
-      <div id="vice-choices" class="scenario-cards"></div>
+      <select id="vice-select" class="text-input" style="cursor:pointer">
+        <option value="" disabled selected>Choose...</option>
+      </select>
+      <input type="text" id="vice-custom" class="text-input" placeholder="Enter your custom vice..." style="display:none;margin-top:8px">
+    </div>
+    <div class="input-group">
+      <label>What's in your pockets?</label>
+      <input type="text" id="pockets-input" class="text-input" placeholder="A lighter, a photograph, a rusty knife..." maxlength="200">
     </div>
     <div class="input-group">
       <label>Moment of Truth</label>
       <input type="text" id="char-moment" class="text-input" placeholder='"I will get the children to the shelter."' maxlength="120">
     </div>
-    <div style="text-align:center;margin-top:20px">
+    <div style="text-align:center;margin-top:20px;display:flex;justify-content:center;gap:12px">
+      <button class="action-btn" onclick="goBackToLobby()" style="opacity:0.6">&larr; BACK</button>
       <button class="action-btn" onclick="submitCharacter()">SEAL YOUR FATE</button>
     </div>
     <div id="char-waiting" style="display:none">
@@ -642,9 +815,33 @@
   </div>
 
   <div id="screen-game" class="screen" style="display:none">
+    <div id="spectator-banner" class="spectator-banner" style="display:none">You have fallen to the darkness. You watch from beyond.</div>
     <div id="narrative-panel"></div>
     <div id="choices-panel"></div>
     <div id="status-bar"></div>
+    <div id="darkness-dice-display" style="display:none">
+      DARKNESS DICE: <span class="darkness-count">0</span>
+    </div>
+    <div id="inventory-panel" style="display:none">
+      <div class="inv-title">INVENTORY</div>
+      <div id="inv-dice-pool" class="inv-row"><span class="inv-label">Dice Pool</span><span class="inv-value">6</span></div>
+      <div id="inv-darkness-dice" class="inv-row"><span class="inv-label">Darkness Dice</span><span class="inv-value">0</span></div>
+      <div id="inv-hope-dice" class="inv-row"><span class="inv-label">Hope Dice</span><span class="inv-value">0</span></div>
+      <div id="inv-survivors-title" class="inv-title" style="margin-top:10px">SURVIVORS</div>
+      <div id="inv-survivors-list"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Chat Panel -->
+<div id="chat-panel" style="position:fixed;bottom:16px;right:16px;z-index:100;font-family:'Crimson Text',serif">
+  <button id="chat-toggle" onclick="toggleChat()" style="background:var(--ash);color:var(--text);border:1px solid var(--text-dim);padding:8px 16px;cursor:pointer;font-family:inherit;border-radius:4px">Chat</button>
+  <div id="chat-box" style="display:none;width:280px;background:var(--smoke);border:1px solid var(--text-dim);border-radius:6px;overflow:hidden;margin-bottom:8px">
+    <div id="chat-messages" style="height:200px;overflow-y:auto;padding:8px;font-size:0.9em"></div>
+    <div style="display:flex;border-top:1px solid var(--text-dim)">
+      <input type="text" id="chat-input" placeholder="Type a message..." maxlength="200" style="flex:1;background:var(--ash);color:var(--text);border:none;padding:8px;font-family:inherit;font-size:0.9em;outline:none">
+      <button onclick="sendChat()" style="background:var(--blood);color:var(--text);border:none;padding:8px 12px;cursor:pointer;font-family:inherit">Send</button>
+    </div>
   </div>
 </div>
 
@@ -659,6 +856,10 @@ let currentChoiceId = null;
 let hasVoted = false;
 let candles = 10;
 let currentTurnPlayer = null;
+let myAlive = true;
+let darknessDice = 0;
+let lastRoomState = null;
+let currentGamePhase = 'lobby';
 
 // Trigger list from server (fallback hardcoded)
 let TRIGGER_LIST = [
@@ -705,21 +906,41 @@ const BACKGROUNDS = [
   { id: "teacher", label: "Teacher", desc: "You taught children about the world. That world is gone." },
   { id: "mechanic", label: "Mechanic", desc: "You fix things. But some things can\u2019t be fixed." },
   { id: "soldier", label: "Soldier", desc: "You were trained to fight. Nothing trained you for this." },
-  { id: "priest", label: "Priest", desc: "You had faith. It\u2019s harder to hold onto in the dark." }
+  { id: "priest", label: "Priest", desc: "You had faith. It\u2019s harder to hold onto in the dark." },
+  { id: "nurse", label: "Nurse", desc: "You cared for the sick. Now sickness wears a different face." },
+  { id: "firefighter", label: "Firefighter", desc: "You ran toward danger. Now danger has no edges." },
+  { id: "scientist", label: "Scientist", desc: "You understood the world through reason. Reason has failed." },
+  { id: "artist", label: "Artist", desc: "You saw beauty everywhere. There is no beauty in the dark." },
+  { id: "chef", label: "Chef", desc: "You fed people. Now there is nothing left to give." },
+  { id: "detective", label: "Detective", desc: "You solved puzzles. This one has no solution." },
+  { id: "librarian", label: "Librarian", desc: "You kept the world\u2019s stories. Now you\u2019re in the last one." },
+  { id: "custom", label: "Custom", desc: "Write your own background." }
 ];
 const VIRTUES = [
   { id: "hope", label: "Hope", desc: "You still believe tomorrow might come." },
   { id: "compassion", label: "Compassion", desc: "You won\u2019t leave anyone behind." },
   { id: "courage", label: "Courage", desc: "You face the dark head-on." },
   { id: "cunning", label: "Cunning", desc: "You survive by being smarter than Them." },
-  { id: "loyalty", label: "Loyalty", desc: "The people beside you are everything." }
+  { id: "loyalty", label: "Loyalty", desc: "The people beside you are everything." },
+  { id: "patience", label: "Patience", desc: "You wait. You endure. You outlast." },
+  { id: "kindness", label: "Kindness", desc: "Even now, you reach out a hand." },
+  { id: "faith", label: "Faith", desc: "You believe in something greater than the dark." },
+  { id: "determination", label: "Determination", desc: "You do not stop. You cannot stop." },
+  { id: "humor", label: "Humor", desc: "You laugh because the alternative is worse." },
+  { id: "custom", label: "Custom", desc: "Write your own virtue." }
 ];
 const VICES = [
   { id: "fear", label: "Fear", desc: "It grips you. Sometimes you freeze." },
   { id: "anger", label: "Anger", desc: "The rage burns. Sometimes it burns the wrong things." },
   { id: "guilt", label: "Guilt", desc: "You carry the weight of those you couldn\u2019t save." },
   { id: "despair", label: "Despair", desc: "A voice whispers that none of this matters." },
-  { id: "obsession", label: "Obsession", desc: "You fixate. You lose sight of what\u2019s around you." }
+  { id: "obsession", label: "Obsession", desc: "You fixate. You lose sight of what\u2019s around you." },
+  { id: "pride", label: "Pride", desc: "You refuse help. You refuse to bend." },
+  { id: "cowardice", label: "Cowardice", desc: "When it matters most, you run." },
+  { id: "greed", label: "Greed", desc: "You take more than your share. Always." },
+  { id: "jealousy", label: "Jealousy", desc: "You want what others have. Even now." },
+  { id: "cruelty", label: "Cruelty", desc: "The dark inside you answers the dark outside." },
+  { id: "custom", label: "Custom", desc: "Write your own vice." }
 ];
 
 const SCENARIOS = {
@@ -743,18 +964,34 @@ function calcCandlePositions() {
   const positions = [];
   const topPad = 10;
   const spacing = 19;
+  const isNarrow = window.innerWidth <= 600;
+  const leftBase = isNarrow ? 3 : 12;
+  const rightBase = isNarrow ? 97 : 88;
+  const curveAmount = isNarrow ? 3 : 6;
   for (let i = 0; i < 5; i++) {
     // Parabolic curve: middle candles closest to center
     const t = (i - 2) / 2; // -1, -0.5, 0, 0.5, 1
-    const curve = t * t * 6; // 0–6% outward at top/bottom
-    const leftX = 12 + curve;
-    const rightX = 88 - curve;
+    const curve = t * t * curveAmount;
+    const leftX = leftBase + curve;
+    const rightX = rightBase - curve;
     positions.push({ left: leftX.toFixed(1) + '%', top: (topPad + i * spacing) + '%' });
     positions.push({ left: rightX.toFixed(1) + '%', top: (topPad + i * spacing) + '%' });
   }
   return positions;
 }
-const CANDLE_POSITIONS = calcCandlePositions();
+let CANDLE_POSITIONS = calcCandlePositions();
+
+window.addEventListener('resize', () => {
+  CANDLE_POSITIONS = calcCandlePositions();
+  const ring = document.getElementById('candle-ring');
+  const candleEls = ring.querySelectorAll('.ring-candle');
+  CANDLE_POSITIONS.forEach((pos, i) => {
+    if (candleEls[i]) {
+      candleEls[i].style.left = pos.left;
+      candleEls[i].style.top = pos.top;
+    }
+  });
+});
 
 // Build candle ring DOM once
 function buildCandleRing() {
@@ -783,15 +1020,141 @@ function buildCandleRing() {
 }
 buildCandleRing();
 
+// --- Candle Click to Extinguish (multiplayer) ---
+function setupCandleClickHandlers() {
+  const ring = document.getElementById('candle-ring');
+  const candleEls = ring.querySelectorAll('.ring-candle');
+  candleEls.forEach((el, i) => {
+    el.querySelector('.ring-flame').addEventListener('click', (e) => {
+      e.stopPropagation();
+      // Only allow during active game scenes
+      if (currentGamePhase !== 'playing') return;
+      if (!myAlive) return;
+      const flame = el.querySelector('.ring-flame');
+      if (flame.classList.contains('out')) return;
+      showExtinguishConfirm(i);
+    });
+  });
+}
+
+function updateCandleClickable() {
+  const ring = document.getElementById('candle-ring');
+  const candleEls = ring.querySelectorAll('.ring-candle');
+  candleEls.forEach(el => {
+    if (currentGamePhase === 'playing' && myAlive) {
+      el.classList.add('clickable');
+      el.querySelector('.ring-flame').style.pointerEvents = 'auto';
+    } else {
+      el.classList.remove('clickable');
+      el.querySelector('.ring-flame').style.pointerEvents = 'none';
+    }
+  });
+}
+
+function showExtinguishConfirm(candleIndex) {
+  const overlay = document.createElement('div');
+  overlay.className = 'extinguish-overlay';
+  const modal = document.createElement('div');
+  modal.className = 'extinguish-modal';
+  modal.innerHTML = `
+    <h3>Extinguish this candle?</h3>
+    <p>Snuff out a flame and take narrative control. This cannot be undone.</p>
+    <div class="modal-btns">
+      <button class="action-btn" id="extinguish-yes">YES</button>
+      <button class="action-btn" id="extinguish-no" style="opacity:0.6">NO</button>
+    </div>
+  `;
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  modal.querySelector('#extinguish-no').onclick = () => overlay.remove();
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.remove(); });
+
+  modal.querySelector('#extinguish-yes').onclick = () => {
+    overlay.remove();
+    showExtinguishNarrative(candleIndex);
+  };
+}
+
+function showExtinguishNarrative(candleIndex) {
+  const overlay = document.createElement('div');
+  overlay.className = 'extinguish-overlay';
+  const modal = document.createElement('div');
+  modal.className = 'extinguish-modal';
+  modal.innerHTML = `
+    <h3>What happens when the light dies?</h3>
+    <p>Write what happens in the story when this candle goes out.</p>
+    <input type="text" class="text-input" id="extinguish-narrative" placeholder="The flame gutters and dies as...">
+    <div class="modal-btns">
+      <button class="action-btn" id="extinguish-submit">THIS IS TRUE</button>
+    </div>
+  `;
+  overlay.appendChild(modal);
+  document.body.appendChild(overlay);
+
+  const input = modal.querySelector('#extinguish-narrative');
+  input.focus();
+
+  const submit = () => {
+    const narrative = input.value.trim();
+    if (!narrative) { input.style.borderColor = 'var(--blood)'; return; }
+    overlay.remove();
+    socket.emit('manual_extinguish', { narrative });
+  };
+
+  modal.querySelector('#extinguish-submit').onclick = submit;
+  input.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+}
+
+setupCandleClickHandlers();
+
 // --- Screen Management ---
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
-  document.getElementById(`screen-${id}`).style.display = 'block';
+  const screen = document.getElementById(`screen-${id}`);
+  screen.style.display = 'block';
+  screen.classList.remove('fade-transition');
+  void screen.offsetWidth; // force reflow
+  screen.classList.add('fade-transition');
 }
 
 // Show candle ring and play opening sequence on page load
 document.getElementById('candle-ring').style.display = 'block';
-playLightingSequence();
+playLightingSequence(() => {
+  const lines = [
+    { text: "The world has been dark for ten days.", color: "var(--text-dim)" },
+    { text: "They came with the darkness.", color: "var(--text-dim)" },
+    { text: "You have ten candles.", color: "var(--text-dim)" },
+    { text: "You will not survive.", color: "var(--text-dim)" },
+    { text: "But maybe your light will mean something.", color: "var(--text)" }
+  ];
+  const container = document.getElementById('intro-lines');
+  let i = 0;
+  function showNextLine() {
+    if (i >= lines.length) {
+      // Show menu options with fade
+      setTimeout(() => {
+        const opts = document.getElementById('menu-options');
+        opts.style.display = 'block';
+        opts.style.opacity = '0';
+        opts.style.transition = 'opacity 1.5s ease';
+        requestAnimationFrame(() => { opts.style.opacity = '1'; });
+      }, 800);
+      return;
+    }
+    const p = document.createElement('p');
+    p.textContent = lines[i].text;
+    p.style.color = lines[i].color;
+    p.style.opacity = '0';
+    p.style.transition = 'opacity 1s ease';
+    if (i === lines.length - 1) p.style.marginTop = '8px';
+    container.appendChild(p);
+    requestAnimationFrame(() => { p.style.opacity = '1'; });
+    i++;
+    setTimeout(showNextLine, 1200);
+  }
+  showNextLine();
+});
 
 // --- Menu ---
 function switchMode(mode) {
@@ -987,30 +1350,41 @@ function startGame() {
 // --- Character Creation ---
 function setupCharacterScreen() {
   showScreen('character');
-  renderPickCards('bg-choices', BACKGROUNDS, v => selectedBg = v);
-  renderPickCards('virtue-choices', VIRTUES, v => selectedVirtue = v);
-  renderPickCards('vice-choices', VICES, v => selectedVice = v);
+  populateDropdown('bg-select', 'bg-custom', BACKGROUNDS, v => selectedBg = v);
+  populateDropdown('virtue-select', 'virtue-custom', VIRTUES, v => selectedVirtue = v);
+  populateDropdown('vice-select', 'vice-custom', VICES, v => selectedVice = v);
 }
 
-function renderPickCards(containerId, items, setter) {
-  const container = document.getElementById(containerId);
-  container.innerHTML = '';
+function populateDropdown(selectId, customId, items, setter) {
+  const sel = document.getElementById(selectId);
+  const customInput = document.getElementById(customId);
+  sel.innerHTML = '<option value="" disabled selected>Choose...</option>';
   items.forEach(item => {
-    const card = document.createElement('div');
-    card.className = 'scenario-card';
-    card.innerHTML = `<h3>${item.label}</h3><p>${item.desc}</p>`;
-    card.onclick = () => {
-      setter(item.id);
-      container.querySelectorAll('.scenario-card').forEach(c => c.classList.remove('selected'));
-      card.classList.add('selected');
-    };
-    container.appendChild(card);
+    const opt = document.createElement('option');
+    opt.value = item.id;
+    opt.textContent = `${item.label} \u2014 ${item.desc}`;
+    sel.appendChild(opt);
   });
+  sel.onchange = () => {
+    if (sel.value === 'custom') {
+      customInput.style.display = 'block';
+      customInput.focus();
+      customInput.oninput = () => { setter(customInput.value.trim() || 'custom'); };
+    } else {
+      customInput.style.display = 'none';
+      setter(sel.value);
+    }
+  };
+}
+
+function goBackToLobby() {
+  showScreen('lobby');
 }
 
 function submitCharacter() {
   const name = document.getElementById('char-name').value.trim();
   const moment = document.getElementById('char-moment').value.trim();
+  const pocketItems = document.getElementById('pockets-input').value.trim();
   if (!name || !selectedBg || !selectedVirtue || !selectedVice) {
     alert('Complete all fields before continuing.');
     return;
@@ -1020,7 +1394,8 @@ function submitCharacter() {
     background: selectedBg,
     virtue: selectedVirtue,
     vice: selectedVice,
-    moment: moment || 'I will not die without meaning.'
+    moment: moment || 'I will not die without meaning.',
+    pocketItems: pocketItems || ''
   });
   // Show waiting state
   document.getElementById('char-waiting').style.display = 'block';
@@ -1154,7 +1529,7 @@ function showVoteChoices(options, mode, turnPlayerName, turnPlayerId) {
   }
 
   const isTurnMode = mode === 'turns';
-  const canVote = !isTurnMode || (isTurnMode && socket.id === turnPlayerId);
+  const canVote = myAlive && (!isTurnMode || (isTurnMode && socket.id === turnPlayerId));
 
   options.forEach((opt, i) => {
     const btn = document.createElement('button');
@@ -1163,7 +1538,7 @@ function showVoteChoices(options, mode, turnPlayerName, turnPlayerId) {
     btn.innerHTML = `<span class="choice-num">\u25C6</span> ${esc(opt)}`;
     btn.disabled = !canVote;
     btn.onclick = () => {
-      if (hasVoted) return;
+      if (hasVoted || !myAlive) return;
       hasVoted = true;
       socket.emit('vote', { choiceId: currentChoiceId, choice: i });
       panel.querySelectorAll('.paper-choice').forEach(b => {
@@ -1175,7 +1550,42 @@ function showVoteChoices(options, mode, turnPlayerName, turnPlayerId) {
     panel.appendChild(btn);
   });
 
-  if (!canVote) {
+  // Custom freeform action
+  if (canVote) {
+    const customDiv = document.createElement('div');
+    customDiv.style.cssText = 'margin-top:14px;display:flex;gap:8px;align-items:flex-start';
+    const textarea = document.createElement('textarea');
+    textarea.className = 'text-input';
+    textarea.placeholder = 'Write your own action...';
+    textarea.maxLength = 300;
+    textarea.style.cssText = 'flex:1;min-height:44px;resize:vertical';
+    const actBtn = document.createElement('button');
+    actBtn.className = 'action-btn';
+    actBtn.textContent = 'ACT';
+    actBtn.onclick = () => {
+      const text = textarea.value.trim();
+      if (!text || hasVoted || !myAlive) return;
+      hasVoted = true;
+      socket.emit('vote', { choiceId: currentChoiceId, choice: -1, customAction: text });
+      panel.querySelectorAll('.paper-choice').forEach(b => { b.disabled = true; b.classList.remove('voted'); });
+      actBtn.disabled = true;
+      textarea.disabled = true;
+      const confirm = document.createElement('div');
+      confirm.className = 'narration dialogue';
+      confirm.textContent = text;
+      panel.appendChild(confirm);
+    };
+    customDiv.appendChild(textarea);
+    customDiv.appendChild(actBtn);
+    panel.appendChild(customDiv);
+  }
+
+  if (!myAlive) {
+    const msg = document.createElement('div');
+    msg.className = 'waiting-msg';
+    msg.textContent = 'You watch from the shadows. The living must choose.';
+    panel.appendChild(msg);
+  } else if (!canVote) {
     const msg = document.createElement('div');
     msg.className = 'waiting-msg';
     msg.textContent = `Waiting for ${turnPlayerName} to decide...`;
@@ -1213,7 +1623,7 @@ function showDiceRoll(data) {
   const panel = document.getElementById('narrative-panel');
   const rollDiv = document.createElement('div');
   rollDiv.className = 'dice-roll';
-  rollDiv.innerHTML = `<div style="font-family:'Cinzel',serif;letter-spacing:2px;margin-bottom:8px;color:var(--bone);">Rolling ${data.pool}d6</div>`;
+  rollDiv.innerHTML = `<div style="font-family:'Cinzel',serif;letter-spacing:3px;margin-bottom:12px;color:var(--bone);font-size:1.2em">\u2680 Rolling ${data.pool} ${data.pool === 1 ? 'die' : 'dice'} \u2680</div>`;
 
   const poolDiv = document.createElement('div');
   poolDiv.className = 'dice-pool';
@@ -1274,29 +1684,98 @@ function burnPaperChoices(callback) {
   }, totalTime);
 }
 
-// Ending sequence
+// Ending sequence - delayed style matching solo
 function playEndingSequence() {
-  const overlay = document.getElementById('blackout-overlay');
-  overlay.innerHTML = '';
-  overlay.classList.add('active');
+  const panel = document.getElementById('narrative-panel');
+  const choices = document.getElementById('choices-panel');
+  panel.innerHTML = '';
+  choices.innerHTML = '';
 
-  // 2s fade to black (handled by CSS transition on .active)
-  // 3s of pure darkness
+  // "The world is dark. But for a while, there were candles."
   setTimeout(() => {
-    // Now build credits inside the overlay
-    const credits = document.createElement('div');
-    credits.className = 'credits-screen';
-    credits.innerHTML = `
-      <h2>Thank you for playing.</h2>
-      <div class="creator">Ten Candles was created by Stephen Dewey.</div>
-      <div class="creator" style="margin-top:16px;">Support the creator:</div>
-      <div style="margin-top:12px;"><a href="https://cavalrygames.com/ten-candles" target="_blank" rel="noopener">cavalrygames.com/ten-candles</a></div>
-      <div style="margin-top:40px;">
-        <button class="action-btn" onclick="location.reload()" style="display:inline-block;">PLAY AGAIN</button>
-      </div>
-    `;
-    overlay.appendChild(credits);
-  }, 5000); // 2s fade + 3s darkness = 5s
+    const darkText = document.createElement('div');
+    darkText.className = 'world-dark-text';
+    darkText.textContent = 'The world is dark.';
+    panel.appendChild(darkText);
+  }, 2000);
+
+  setTimeout(() => {
+    const candlesText = document.createElement('div');
+    candlesText.className = 'world-dark-text';
+    candlesText.textContent = 'But for a while, there were candles.';
+    panel.appendChild(candlesText);
+  }, 5000);
+
+  // Show button
+  setTimeout(() => {
+    // Story summary expandable section
+    const summaryToggle = document.createElement('button');
+    summaryToggle.className = 'story-summary-toggle';
+    summaryToggle.textContent = 'View Story Summary \u25BC';
+    const summaryContent = document.createElement('div');
+    summaryContent.className = 'story-summary-content';
+
+    // Build summary from lastRoomState
+    let summaryHTML = '';
+    if (lastRoomState) {
+      // Characters
+      summaryHTML += '<strong style="color:var(--bone)">The Fallen:</strong><br>';
+      lastRoomState.players.forEach(p => {
+        if (p.character) {
+          summaryHTML += `${esc(p.character.name)} \u2014 ${esc(p.character.background)}, driven by ${esc(p.character.virtue)}, haunted by ${esc(p.character.vice)}.`;
+          if (p.pocketItems || (p.character && p.character.pocketItems)) {
+            summaryHTML += ` Carried: ${esc(p.pocketItems || p.character.pocketItems)}.`;
+          }
+          summaryHTML += '<br>';
+        }
+      });
+      // Truths
+      if (lastRoomState.state.truths && lastRoomState.state.truths.length > 0) {
+        summaryHTML += '<br><strong style="color:var(--bone)">Truths Spoken:</strong><br>';
+        lastRoomState.state.truths.forEach(t => {
+          summaryHTML += `\u201C${esc(t.text)}\u201D \u2014 ${esc(t.player)}<br>`;
+        });
+      }
+    }
+    summaryContent.innerHTML = summaryHTML || '<em>No summary available.</em>';
+
+    summaryToggle.onclick = () => {
+      const isOpen = summaryContent.classList.toggle('open');
+      summaryToggle.textContent = isOpen ? 'Hide Story Summary \u25B2' : 'View Story Summary \u25BC';
+    };
+    choices.appendChild(summaryToggle);
+    choices.appendChild(summaryContent);
+
+    const btn = document.createElement('button');
+    btn.className = 'action-btn';
+    btn.textContent = 'Enter the darkness once more';
+    btn.style.opacity = '0';
+    btn.style.animation = 'fadeInSlow 3s ease forwards';
+    btn.style.display = 'block';
+    btn.style.margin = '20px auto';
+    btn.onclick = () => {
+      choices.innerHTML = '';
+      // Show credits
+      const overlay = document.getElementById('blackout-overlay');
+      overlay.innerHTML = '';
+      overlay.classList.add('active');
+      setTimeout(() => {
+        const credits = document.createElement('div');
+        credits.className = 'credits-screen';
+        credits.innerHTML = `
+          <h2>Thank you for playing.</h2>
+          <div class="creator">Ten Candles was created by Stephen Dewey.</div>
+          <div class="creator" style="margin-top:16px;">Support the creator:</div>
+          <div style="margin-top:12px;"><a href="https://cavalrygames.com/ten-candles" target="_blank" rel="noopener">cavalrygames.com/ten-candles</a></div>
+          <div style="margin-top:40px;">
+            <button class="action-btn" onclick="window.location.href='/'" style="display:inline-block;">Enter the darkness once more</button>
+          </div>
+        `;
+        overlay.appendChild(credits);
+      }, 3000);
+    };
+    choices.appendChild(btn);
+  }, 8000);
 }
 
 function esc(s) {
@@ -1306,6 +1785,78 @@ function esc(s) {
 }
 
 // Track whether we've played the opening lighting sequence
+
+// --- Inventory & Darkness Dice ---
+function updateInventory(data) {
+  if (!data || data.state.phase !== 'playing') return;
+  const invPanel = document.getElementById('inventory-panel');
+  const ddDisplay = document.getElementById('darkness-dice-display');
+  invPanel.style.display = 'block';
+  ddDisplay.style.display = 'none';
+
+  // Darkness dice
+  const dd = data.state.darknessDice || Math.max(0, 10 - (data.state.dicePool || 6));
+  darknessDice = dd;
+  ddDisplay.querySelector('.darkness-count').textContent = dd;
+  document.getElementById('inv-darkness-dice').querySelector('.inv-value').textContent = dd;
+
+  // Dice pool
+  document.getElementById('inv-dice-pool').querySelector('.inv-value').textContent = data.state.dicePool || 6;
+
+  // Hope dice total
+  const totalHope = data.players.reduce((sum, p) => sum + (p.hopeDice || 0), 0);
+  document.getElementById('inv-hope-dice').querySelector('.inv-value').textContent = totalHope;
+
+  // Survivors list (players)
+  const list = document.getElementById('inv-survivors-list');
+  list.innerHTML = '';
+  data.players.forEach(p => {
+    const div = document.createElement('div');
+    div.className = `inv-survivor ${p.alive === false ? 'dead' : ''}`;
+    const charName = p.character ? p.character.name : p.name;
+    const items = p.pocketItems || (p.character && p.character.pocketItems) || '';
+    let traitsHTML = '';
+    if (p.character) {
+      const c = p.character;
+      const virtueBurned = c.virtueBurned ? ' burned' : '';
+      const viceBurned = c.viceBurned ? ' burned' : '';
+      const momentBurned = c.momentBurned ? ' burned' : '';
+      traitsHTML = `<div class="inv-traits">` +
+        `<span class="inv-trait${virtueBurned}"><span class="trait-label">Virtue:</span> ${esc(c.virtue)}</span>` +
+        `<span class="inv-trait${viceBurned}"><span class="trait-label">Vice:</span> ${esc(c.vice)}</span>` +
+        `<span class="inv-trait${momentBurned}"><span class="trait-label">Moment:</span> ${esc(c.moment || '')}</span>` +
+        `</div>`;
+    }
+    div.innerHTML = `<div class="surv-name">${esc(charName)}${p.alive === false ? ' (dead)' : ''} — Hope: ${p.hopeDice || 0}</div>` +
+      traitsHTML +
+      (items ? `<div class="surv-items">${esc(items)}</div>` : '');
+    list.appendChild(div);
+  });
+
+  // NPC survivors
+  if (data.state.npcs && data.state.npcs.length > 0) {
+    data.state.npcs.forEach(npc => {
+      const div = document.createElement('div');
+      div.className = `inv-survivor ${npc.alive === false ? 'dead' : ''}`;
+      const npcItems = npc.items || '';
+      div.innerHTML = `<div class="surv-name">${esc(npc.name)}${npc.alive === false ? ' (dead)' : ''} — NPC</div>` +
+        `<div class="surv-items">${esc(npc.desc || '')}${npcItems ? '. Items: ' + esc(npcItems) : ''}</div>`;
+      list.appendChild(div);
+    });
+  }
+}
+
+function updateSpectatorMode(data) {
+  if (!data) return;
+  const me = data.players.find(p => p.id === myId);
+  if (me && me.alive === false) {
+    myAlive = false;
+    document.getElementById('spectator-banner').style.display = 'block';
+  } else {
+    myAlive = true;
+    document.getElementById('spectator-banner').style.display = 'none';
+  }
+}
 
 // --- Socket Events ---
 socket.on('connect', () => { myId = socket.id; });
@@ -1331,6 +1882,10 @@ socket.on('room_joined', (data) => {
 socket.on('error_msg', ({ message }) => { showError(message); });
 
 socket.on('room_state', (data) => {
+  // Track game phase for candle click gating
+  currentGamePhase = data.state.phase;
+  updateCandleClickable();
+
   // Sync settings from server state if available
   if (data.state.settings) {
     if (!isHost) {
@@ -1360,6 +1915,9 @@ socket.on('room_state', (data) => {
   // Update candles during game
   if (data.state.phase === 'playing' || data.state.phase === 'ended') {
     renderCandles(data.state.candles);
+    lastRoomState = data;
+    updateInventory(data);
+    updateSpectatorMode(data);
   }
 });
 
@@ -1379,6 +1937,59 @@ socket.on('narration', ({ text, cls }) => {
   showScreen('game');
   document.getElementById('candle-ring').style.display = 'block';
   addNarration(text, cls);
+});
+
+socket.on('scene_setting', (data) => {
+  showScreen('game');
+  document.getElementById('candle-ring').style.display = 'block';
+  const panel = document.getElementById('narrative-panel');
+  const choices = document.getElementById('choices-panel');
+  choices.innerHTML = '';
+
+  const lines = data.lines || [];
+  let i = 0;
+  function showNextSettingLine() {
+    if (i >= lines.length) {
+      // Brief atmospheric pause before the truths
+      setTimeout(() => {
+        addNarration('The silence stretches. You can feel it listening.', '');
+      }, 1500);
+      setTimeout(() => {
+        addNarration('These things are true:', 'system');
+      }, 3500);
+      setTimeout(() => {
+        const darkLine1 = document.createElement('div');
+        darkLine1.className = 'world-dark-text';
+        darkLine1.textContent = 'The world is dark.';
+        panel.appendChild(darkLine1);
+      }, 5000);
+      setTimeout(() => {
+        const darkLine2 = document.createElement('div');
+        darkLine2.className = 'world-dark-text';
+        darkLine2.textContent = 'And you are still alive.';
+        panel.appendChild(darkLine2);
+      }, 6500);
+      setTimeout(() => {
+        const btn = document.createElement('button');
+        btn.className = 'world-dark-btn';
+        btn.innerHTML = 'The world is dark.<br>And we are still alive.';
+        btn.onclick = () => {
+          // Clear everything for a fresh scene page
+          document.getElementById('narrative-panel').innerHTML = '';
+          choices.innerHTML = '';
+          btn.remove();
+          socket.emit('scene_setting_done');
+        };
+        choices.appendChild(btn);
+        btn.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      }, 8000);
+      return;
+    }
+    addNarration(lines[i].text, lines[i].cls || '');
+    i++;
+    setTimeout(showNextSettingLine, 1500);
+  }
+  showNextSettingLine();
 });
 
 socket.on('vote_start', (data) => {
@@ -1423,6 +2034,78 @@ socket.on('dice_roll', (data) => { showDiceRoll(data); });
 
 socket.on('candle_lost', (data) => { showCandleLost(data); });
 
+socket.on('darkness_dice_update', (data) => {
+  darknessDice = data.darknessDice;
+  const ddDisplay = document.getElementById('darkness-dice-display');
+  if (ddDisplay) ddDisplay.querySelector('.darkness-count').textContent = data.darknessDice;
+  const invDD = document.getElementById('inv-darkness-dice');
+  if (invDD) invDD.querySelector('.inv-value').textContent = data.darknessDice;
+});
+
+socket.on('collect_truth', (data) => {
+  const panel = document.getElementById('choices-panel');
+  panel.innerHTML = '';
+  const group = document.createElement('div');
+  group.className = 'text-input-group';
+  group.innerHTML = `
+    <label>Truth ${data.truthNum} of ${data.totalTruths}: ${data.prompt}</label>
+    <input type="text" class="text-input" placeholder="These things are true...">
+    <button class="submit-btn">Speak</button>
+  `;
+  panel.appendChild(group);
+  const input = group.querySelector('input');
+  const btn = group.querySelector('button');
+  const submit = () => {
+    const truth = input.value.trim();
+    panel.innerHTML = '';
+    socket.emit('submit_truth', { truth });
+  };
+  btn.onclick = submit;
+  input.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
+  input.focus();
+  panel.scrollIntoView({ behavior: 'smooth', block: 'end' });
+});
+
+socket.on('truth_spoken', (data) => {
+  addNarration(`\u201C${data.truth}\u201D \u2014 ${data.player}`, 'dialogue');
+  // Yellow narrative describing the truth in the story
+  if (data.truth) {
+    const panel = document.getElementById('narrative-panel');
+    const truthNarr = document.createElement('div');
+    truthNarr.className = 'narration';
+    truthNarr.style.color = 'var(--flame)';
+    truthNarr.style.fontStyle = 'italic';
+    truthNarr.textContent = `And so it is true: ${data.truth}`;
+    panel.appendChild(truthNarr);
+    truthNarr.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }
+});
+
+socket.on('world_dark_transition', (data) => {
+  const panel = document.getElementById('narrative-panel');
+  // Show yellow narrative for each recent truth
+  if (data && data.truthNarratives && data.truthNarratives.length > 0) {
+    data.truthNarratives.forEach(line => {
+      const truthDiv = document.createElement('div');
+      truthDiv.className = 'narration';
+      truthDiv.style.color = 'var(--flame)';
+      truthDiv.style.fontStyle = 'italic';
+      truthDiv.textContent = line;
+      panel.appendChild(truthDiv);
+    });
+  }
+  // Show "The world is dark." and "And you are still alive." in yellow
+  const darkLine = document.createElement('div');
+  darkLine.className = 'world-dark-text';
+  darkLine.textContent = 'The world is dark.';
+  panel.appendChild(darkLine);
+  const aliveLine = document.createElement('div');
+  aliveLine.className = 'world-dark-text';
+  aliveLine.textContent = 'And you are still alive.';
+  panel.appendChild(aliveLine);
+  aliveLine.scrollIntoView({ behavior: 'smooth', block: 'end' });
+});
+
 socket.on('the_end_begins', () => {
   document.body.style.setProperty('--flame-glow', '#00000000');
   document.getElementById('choices-panel').innerHTML = '';
@@ -1430,12 +2113,41 @@ socket.on('the_end_begins', () => {
 });
 
 socket.on('game_over', () => {
-  // Hide the candle ring
   document.getElementById('candle-ring').style.display = 'none';
-  // Clear the choices panel
   document.getElementById('choices-panel').innerHTML = '';
-  // Play the ending sequence
   playEndingSequence();
+});
+
+// --- Chat ---
+function toggleChat() {
+  const box = document.getElementById('chat-box');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  if (box.style.display === 'block') document.getElementById('chat-input').focus();
+}
+function sendChat() {
+  const input = document.getElementById('chat-input');
+  const msg = input.value.trim();
+  if (!msg || !roomCode) return;
+  socket.emit('chat_message', { message: msg });
+  input.value = '';
+}
+document.getElementById('chat-input').onkeydown = (e) => {
+  if (e.key === 'Enter') sendChat();
+};
+socket.on('chat_message', ({ playerName, message }) => {
+  const msgs = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.style.marginBottom = '4px';
+  div.innerHTML = `<strong style="color:var(--flame)">${esc(playerName)}</strong>: ${esc(message)}`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  // Flash the chat button if chat is closed
+  const box = document.getElementById('chat-box');
+  if (box.style.display === 'none') {
+    const btn = document.getElementById('chat-toggle');
+    btn.style.borderColor = 'var(--flame)';
+    setTimeout(() => { btn.style.borderColor = 'var(--text-dim)'; }, 2000);
+  }
 });
 </script>
 </body>
